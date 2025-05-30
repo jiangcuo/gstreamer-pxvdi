@@ -1,0 +1,4 @@
+[wrap-git]
+directory=libparserutils
+url=https://github.com/collabora/libparserutils.git
+revision=meson
