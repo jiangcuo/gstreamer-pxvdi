@@ -265,6 +265,8 @@ static const QtNodeType qt_node_types[] = {
   {FOURCC_uncC, "Uncompressed Frame Configuration Box", 0},
   {FOURCC_cpat, "Component Pattern Definition Box", 0},
   {FOURCC_cmpd, "Component Definition Box", 0},
+  {FOURCC_sbas, "Subsegment Association Box", 0},
+  {FOURCC_lvc1, "Low Complexity Enhancement Video Coding Sample Entry", 0},
   {0, "unknown", 0,},
 };
 
