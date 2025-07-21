@@ -679,16 +679,187 @@ gst_base_text_overlay_class_init (GstBaseTextOverlayClass * klass)
   gst_type_mark_as_plugin_api (GST_TYPE_BASE_TEXT_OVERLAY, 0);
 }
 
+
+static void
+    gst_base_text_overlay_web_vtt_attributes_init
+    (GstBaseTextOverlayWebVTTAttributes * attrs)
+{
+  attrs->cue_align = NULL;
+  attrs->align = NULL;
+  attrs->vertical = NULL;       /* Initialize vertical field */
+  attrs->region_width = 100.0;
+  attrs->region_lines = 3;
+  attrs->regionanchor_x = 0.0;
+  attrs->regionanchor_y = 0.0;
+  attrs->viewportanchor_x = 0.0;
+  attrs->viewportanchor_y = 0.0;
+  attrs->scroll = g_strdup ("none");
+  attrs->valid = FALSE;
+}
+
+static void
+    gst_base_text_overlay_web_vtt_attributes_clear
+    (GstBaseTextOverlayWebVTTAttributes * attrs)
+{
+  g_free (attrs->cue_align);
+  g_free (attrs->align);
+  g_free (attrs->vertical);     /* Free vertical field */
+  g_free (attrs->scroll);
+  attrs->cue_align = NULL;
+  attrs->align = NULL;
+  attrs->vertical = NULL;
+  attrs->scroll = NULL;
+  attrs->valid = FALSE;
+}
+
+
+static void
+gst_base_text_overlay_text_span_clear (GstBaseTextOverlayTextSpan * span)
+{
+  gst_base_text_overlay_web_vtt_attributes_clear (&span->attrs);
+  g_free (span->pango_markup);
+  if (span->text_image) {
+    gst_buffer_unref (span->text_image);
+    span->text_image = NULL;
+  }
+  span->start_time = GST_CLOCK_TIME_NONE;       /* Clear start_time */
+  span->need_render = FALSE;    /* Reset need_render */
+  g_free (span);
+}
+
+static gboolean
+gst_base_text_overlay_parse_vtt_comment (GstBaseTextOverlay * overlay,
+    const gchar * comment, GstBaseTextOverlayWebVTTAttributes * attrs)
+{
+  gchar **tokens, **token;
+  gboolean valid = FALSE;
+
+  GST_DEBUG_OBJECT (overlay, "Parsing VTT comment: '%s'", comment);
+
+  gst_base_text_overlay_web_vtt_attributes_clear (attrs);
+
+  if (!g_str_has_prefix (comment, "<!--vtt")
+      || !g_str_has_suffix (comment, "-->")) {
+    GST_WARNING_OBJECT (overlay, "Invalid VTT comment format: '%s'", comment);
+    return FALSE;
+  }
+
+  gchar *content = g_strndup (comment + 7, strlen (comment) - 10);
+  tokens = g_strsplit (content, " ", -1);
+  g_free (content);
+
+  for (token = tokens; *token; token++) {
+    gchar **kv = g_strsplit (*token, "=", 2);
+    if (g_strv_length (kv) != 2) {
+      GST_LOG_OBJECT (overlay, "Skipping invalid attribute: '%s'", *token);
+      g_strfreev (kv);
+      continue;
+    }
+
+    gchar *value = g_strstrip (g_strdup (kv[1]));
+    if (value[0] == '"' && value[strlen (value) - 1] == '"') {
+      value[strlen (value) - 1] = '\0';
+      memmove (value, value + 1, strlen (value));
+    }
+
+    if (g_strcmp0 (kv[0], "align") == 0) {
+      attrs->align = g_strdup (value);
+      valid = TRUE;
+      GST_DEBUG_OBJECT (overlay, "Parsed align: '%s'", attrs->align);
+    } else if (g_strcmp0 (kv[0], "cue_align") == 0) {
+      attrs->cue_align = g_strdup (value);
+      valid = TRUE;
+      GST_DEBUG_OBJECT (overlay, "Parsed cue_align: '%s'", attrs->cue_align);
+    } else if (g_strcmp0 (kv[0], "width") == 0) {
+      if (g_str_has_suffix (value, "%")) {
+        attrs->region_width = g_ascii_strtod (value, NULL);
+        valid = TRUE;
+        GST_DEBUG_OBJECT (overlay, "Parsed width: %.1f%%", attrs->region_width);
+      }
+    } else if (g_strcmp0 (kv[0], "lines") == 0) {
+      attrs->region_lines = atoi (value);
+      valid = TRUE;
+      GST_DEBUG_OBJECT (overlay, "Parsed lines: %d", attrs->region_lines);
+    } else if (g_strcmp0 (kv[0], "regionanchor") == 0) {
+      gchar **coords = g_strsplit (value, ",", 2);
+      if (g_strv_length (coords) == 2) {
+        attrs->regionanchor_x = g_ascii_strtod (coords[0], NULL);
+        attrs->regionanchor_y = g_ascii_strtod (coords[1], NULL);
+        valid = TRUE;
+        GST_DEBUG_OBJECT (overlay, "Parsed regionanchor: %.1f%%,%.1f%%",
+            attrs->regionanchor_x, attrs->regionanchor_y);
+      }
+      g_strfreev (coords);
+    } else if (g_strcmp0 (kv[0], "viewportanchor") == 0) {
+      gchar **coords = g_strsplit (value, ",", 2);
+      if (g_strv_length (coords) == 2) {
+        attrs->viewportanchor_x = g_ascii_strtod (coords[0], NULL);
+        attrs->viewportanchor_y = g_ascii_strtod (coords[1], NULL);
+        valid = TRUE;
+        GST_DEBUG_OBJECT (overlay, "Parsed viewportanchor: %.1f%%,%.1f%%",
+            attrs->viewportanchor_x, attrs->viewportanchor_y);
+      }
+      g_strfreev (coords);
+    } else if (g_strcmp0 (kv[0], "scroll") == 0) {
+      attrs->scroll = g_strdup (value);
+      valid = TRUE;
+      GST_DEBUG_OBJECT (overlay, "Parsed scroll: '%s'", attrs->scroll);
+    } else if (g_strcmp0 (kv[0], "cue_id") == 0) {
+      attrs->cue_id = g_strdup (value);
+      valid = TRUE;
+      GST_DEBUG_OBJECT (overlay, "Parsed cue_id: '%s'", attrs->cue_id);
+    } else if (g_strcmp0 (kv[0], "counter") == 0) {
+      attrs->counter = atoi (value);
+      valid = TRUE;
+      GST_DEBUG_OBJECT (overlay, "Parsed counter: %u", attrs->counter);
+    } else if (g_strcmp0 (kv[0], "end_time") == 0) {
+      attrs->end_time = g_ascii_strtoull (value, NULL, 10);
+      valid = TRUE;
+      GST_DEBUG_OBJECT (overlay, "Parsed end_time: %" GST_TIME_FORMAT,
+          GST_TIME_ARGS (attrs->end_time));
+    } else if (g_strcmp0 (kv[0], "vertical") == 0) {
+      attrs->vertical = g_strdup (value);
+      valid = TRUE;
+      GST_DEBUG_OBJECT (overlay, "Parsed vertical: '%s'", attrs->vertical);
+      /* Set vertical-render property based on vertical setting */
+      if (g_strcmp0 (value, "rl") == 0 || g_strcmp0 (value, "lr") == 0) {
+        GST_DEBUG_OBJECT (overlay, "Enabling vertical-render for vertical=%s",
+            value);
+        overlay->use_vertical_render = TRUE;
+      } else {
+        GST_DEBUG_OBJECT (overlay, "Disabling vertical-render for vertical=%s",
+            value);
+        overlay->use_vertical_render = FALSE;
+      }
+    } else {
+      GST_LOG_OBJECT (overlay, "Ignoring unknown attribute: %s=%s", kv[0],
+          value);
+    }
+
+    g_free (value);
+    g_strfreev (kv);
+  }
+
+  g_strfreev (tokens);
+  attrs->valid = valid;
+  return valid;
+}
+
+/* Modified finalize to clean up new fields */
 static void
 gst_base_text_overlay_finalize (GObject * object)
 {
   GstBaseTextOverlay *overlay = GST_BASE_TEXT_OVERLAY (object);
 
   g_free (overlay->default_text);
+  g_list_free_full (overlay->text_spans,
+      (GDestroyNotify) gst_base_text_overlay_text_span_clear);
+  g_list_free_full (overlay->prev_text_spans,
+      (GDestroyNotify) gst_base_text_overlay_text_span_clear);
 
-  if (overlay->composition) {
-    gst_video_overlay_composition_unref (overlay->composition);
-    overlay->composition = NULL;
+  if (overlay->span_compositions) {
+    g_hash_table_destroy (overlay->span_compositions);
+    overlay->span_compositions = NULL;
   }
 
   if (overlay->text_image) {
@@ -711,12 +882,62 @@ gst_base_text_overlay_finalize (GObject * object)
     overlay->pango_context = NULL;
   }
 
+  overlay->scroll_offset_y = 0.0;
+  overlay->scroll_speed = 0.0;
+  overlay->last_frame_time = GST_CLOCK_TIME_NONE;
+
   g_mutex_clear (&overlay->lock);
   g_cond_clear (&overlay->cond);
 
   G_OBJECT_CLASS (parent_class)->finalize (object);
 }
 
+static GstBaseTextOverlayTextSpan *
+gst_base_text_overlay_text_span_copy (GstBaseTextOverlayTextSpan * span,
+    gpointer user_data)
+{
+  if (!span || !span->pango_markup || !span->attrs.cue_id || !span->attrs.valid) {
+    GST_WARNING
+        ("Invalid span in copy: span=%p, pango_markup=%p, cue_id=%p, valid=%d",
+        span, span ? span->pango_markup : NULL,
+        span ? span->attrs.cue_id : NULL, span ? span->attrs.valid : 0);
+    return NULL;
+  }
+
+  GstBaseTextOverlayTextSpan *copy = g_new0 (GstBaseTextOverlayTextSpan, 1);
+  copy->pango_markup = g_strdup (span->pango_markup);
+  copy->text_image =
+      span->text_image ? gst_buffer_ref (span->text_image) : NULL;
+  copy->ink_rect = span->ink_rect;
+  copy->logical_rect = span->logical_rect;
+  copy->text_width = span->text_width;
+  copy->text_height = span->text_height;
+  copy->text_x = span->text_x;
+  copy->text_y = span->text_y;
+  copy->start_time = span->start_time;
+  copy->need_render = span->need_render;
+
+  /* Copy WebVTT attributes */
+  copy->attrs.cue_align = g_strdup (span->attrs.cue_align);
+  copy->attrs.align = g_strdup (span->attrs.align);
+  copy->attrs.vertical = g_strdup (span->attrs.vertical);
+  copy->attrs.region_width = span->attrs.region_width;
+  copy->attrs.region_lines = span->attrs.region_lines;
+  copy->attrs.regionanchor_x = span->attrs.regionanchor_x;
+  copy->attrs.regionanchor_y = span->attrs.regionanchor_y;
+  copy->attrs.viewportanchor_x = span->attrs.viewportanchor_x;
+  copy->attrs.viewportanchor_y = span->attrs.viewportanchor_y;
+  copy->attrs.scroll = g_strdup (span->attrs.scroll);
+  copy->attrs.cue_id = g_strdup (span->attrs.cue_id);
+  copy->attrs.counter = span->attrs.counter;
+  copy->attrs.valid = span->attrs.valid;
+
+  GST_DEBUG ("Copied span: ID=%s, markup=%p, valid=%d",
+      GST_STR_NULL (copy->attrs.cue_id), copy->pango_markup, copy->attrs.valid);
+  return copy;
+}
+
+/* Modified initialization to include new fields */
 static void
 gst_base_text_overlay_init (GstBaseTextOverlay * overlay,
     GstBaseTextOverlayClass * klass)
@@ -816,6 +1037,8 @@ gst_base_text_overlay_init (GstBaseTextOverlay * overlay,
   overlay->text_linked = FALSE;
 
   overlay->composition = NULL;
+  overlay->span_compositions = g_hash_table_new_full (g_str_hash, g_str_equal,
+      g_free, (GDestroyNotify) gst_video_overlay_composition_unref);
 
   overlay->width = 1;
   overlay->height = 1;
@@ -836,6 +1059,13 @@ gst_base_text_overlay_init (GstBaseTextOverlay * overlay,
   g_mutex_init (&overlay->lock);
   g_cond_init (&overlay->cond);
   gst_segment_init (&overlay->segment, GST_FORMAT_TIME);
+
+  overlay->text_spans = NULL;
+  overlay->prev_text_spans = NULL;
+
+  overlay->scroll_offset_y = 0.0;
+  overlay->scroll_speed = 50.0; /* Default speed: 50 pixels per second */
+  overlay->last_frame_time = GST_CLOCK_TIME_NONE;
 }
 
 static void
@@ -1617,126 +1847,504 @@ gst_base_text_overlay_adjust_values_with_fontdesc (GstBaseTextOverlay * overlay,
     overlay->outline_offset = MINIMUM_OUTLINE_OFFSET;
 }
 
+
 static void
 gst_base_text_overlay_get_pos (GstBaseTextOverlay * overlay,
-    gint * xpos, gint * ypos)
+    GstBaseTextOverlayTextSpan * span, gint * xpos, gint * ypos,
+    GstClockTime current_time)
 {
   gint width, height;
+  GstBaseTextOverlayWebVTTAttributes *attrs = &span->attrs;
+  GST_DEBUG_OBJECT (overlay,
+      "Calculating position for span with cue_id=%s, scroll=%s, valid=%d, align=%s, cue_align=%s, start_time=%"
+      GST_TIME_FORMAT, GST_STR_NULL (attrs->cue_id),
+      GST_STR_NULL (attrs->scroll), attrs->valid, GST_STR_NULL (attrs->align),
+      GST_STR_NULL (attrs->cue_align), GST_TIME_ARGS (span->start_time));
 
-  width = overlay->logical_rect.width;
-  height = overlay->logical_rect.height;
+  /* Skip invalid spans with empty rectangles */
+  if (span->logical_rect.width <= 0 || span->logical_rect.height <= 0 ||
+      span->ink_rect.width <= 0 || span->ink_rect.height <= 0) {
+    GST_DEBUG_OBJECT (overlay, "Skipping invalid span with empty rectangle");
+    *xpos = 0;
+    *ypos = 0;
+    return;
+  }
 
-  *xpos = overlay->ink_rect.x - overlay->logical_rect.x;
-  switch (overlay->halign) {
-    case GST_BASE_TEXT_OVERLAY_HALIGN_LEFT:
-      *xpos += overlay->xpad;
-      *xpos = MAX (0, *xpos);
-      break;
-    case GST_BASE_TEXT_OVERLAY_HALIGN_CENTER:
-      *xpos += (overlay->width - width) / 2;
-      break;
-    case GST_BASE_TEXT_OVERLAY_HALIGN_RIGHT:
-      *xpos += overlay->width - width - overlay->xpad;
-      *xpos = MIN (overlay->width - overlay->ink_rect.width, *xpos);
-      break;
-    case GST_BASE_TEXT_OVERLAY_HALIGN_POS:
-      *xpos += (gint) (overlay->width * overlay->xpos) - width / 2;
-      *xpos = CLAMP (*xpos, 0, overlay->width - overlay->ink_rect.width);
-      if (*xpos < 0)
+  width = span->logical_rect.width;
+  height = span->logical_rect.height;
+  *xpos = 0;
+  *ypos = 0;
+
+  /* Apply WebVTT positioning for cues with explicit positioning attributes or alignment */
+  if (attrs->valid && ((attrs->scroll && *attrs->scroll != '\0'
+              && g_strcmp0 (attrs->scroll, "none") != 0) || (attrs->cue_align
+              && *attrs->cue_align != '\0') || (attrs->align
+              && *attrs->align != '\0') || attrs->region_width != 100.0
+          || attrs->region_lines != 3 || attrs->regionanchor_x != 0.0
+          || attrs->regionanchor_y != 0.0 || (attrs->viewportanchor_x != 0.0
+              && attrs->viewportanchor_x != 50.0)
+          || (attrs->viewportanchor_y != 0.0
+              && attrs->viewportanchor_y != 50.0))) {
+    gfloat region_width_px = overlay->width * (attrs->region_width / 100.0);
+    gfloat region_height_px = overlay->height * (attrs->region_lines * 0.1);
+    gfloat viewport_x = overlay->width * (attrs->viewportanchor_x / 100.0);
+    gfloat viewport_y = overlay->height * (attrs->viewportanchor_y / 100.0);
+    gfloat region_x = region_width_px * (attrs->regionanchor_x / 100.0);
+    gfloat region_y = region_height_px * (attrs->regionanchor_y / 100.0);
+
+    /* Position region relative to viewport, align text to bottom of region */
+    *xpos = viewport_x - region_x;
+    *ypos = viewport_y - region_y + (region_height_px - height);
+    GST_DEBUG_OBJECT (overlay, "Initial WebVTT position: xpos=%d, ypos=%d, "
+        "region_width=%.1fpx, region_height=%.1fpx, text_height=%d",
+        *xpos, *ypos, region_width_px, region_height_px, height);
+
+    /* Apply cue alignment within region */
+    if (attrs->cue_align && *attrs->cue_align != '\0') {
+      if (g_strcmp0 (attrs->cue_align, "start") == 0) {
+        *xpos += overlay->xpad;
+        *xpos = MAX (0, *xpos);
+      } else if (g_strcmp0 (attrs->cue_align, "middle") == 0) {
+        *xpos += (region_width_px - width) / 2;
+      } else if (g_strcmp0 (attrs->cue_align, "end") == 0) {
+        *xpos += region_width_px - width - overlay->xpad;
+        *xpos = MIN (overlay->width - width, *xpos);
+      }
+      GST_DEBUG_OBJECT (overlay, "Applied cue_align=%s, adjusted xpos=%d",
+          attrs->cue_align, *xpos);
+    } else if (attrs->align && *attrs->align != '\0') {
+      /* Apply CSS text-align if present */
+      if (g_strcmp0 (attrs->align, "left") == 0) {
+        *xpos += overlay->xpad;
+        *xpos = MAX (0, *xpos);
+      } else if (g_strcmp0 (attrs->align, "center") == 0) {
+        *xpos += (region_width_px - width) / 2;
+      } else if (g_strcmp0 (attrs->align, "right") == 0
+          || g_strcmp0 (attrs->align, "end") == 0) {
+        *xpos += region_width_px - width - overlay->xpad;
+        *xpos = MIN (overlay->width - width, *xpos);
+      }
+      GST_DEBUG_OBJECT (overlay, "Applied CSS align=%s, adjusted xpos=%d",
+          attrs->align, *xpos);
+    } else {
+      /* Default to center alignment within region */
+      *xpos += (region_width_px - width) / 2;
+      GST_DEBUG_OBJECT (overlay,
+          "No align specified, defaulting to center, xpos=%d", *xpos);
+    }
+
+    /* Apply scrolling if enabled */
+    if (g_strcmp0 (attrs->scroll, "up") == 0
+        || g_strcmp0 (attrs->scroll, "down") == 0) {
+      GST_DEBUG_OBJECT (overlay,
+          "Scroll attribute detected: %s, current_time=%" GST_TIME_FORMAT
+          ", span->start_time=%" GST_TIME_FORMAT, attrs->scroll,
+          GST_TIME_ARGS (current_time), GST_TIME_ARGS (span->start_time));
+      if (GST_CLOCK_TIME_IS_VALID (current_time) &&
+          GST_CLOCK_TIME_IS_VALID (span->start_time)) {
+        gdouble elapsed = 0.0;
+        if (current_time >= span->start_time) {
+          elapsed = (gdouble) (current_time - span->start_time) / GST_SECOND;
+        } else {
+          GST_WARNING_OBJECT (overlay, "Current time %" GST_TIME_FORMAT
+              " is less than span start time %" GST_TIME_FORMAT,
+              GST_TIME_ARGS (current_time), GST_TIME_ARGS (span->start_time));
+          elapsed = 0.0;
+        }
+        gdouble scroll_distance = elapsed * overlay->scroll_speed;
+        gdouble scroll_offset_y;
+        if (g_strcmp0 (attrs->scroll, "up") == 0) {
+          scroll_offset_y = -scroll_distance;   /* Scroll up: decrease y */
+        } else {                /* down */
+          scroll_offset_y = scroll_distance;    /* Scroll down: increase y */
+        }
+        /* Clamp scroll offset to region boundaries */
+        scroll_offset_y = CLAMP (scroll_offset_y,
+            -(region_height_px - height), 0.0);
+        *ypos += (gint) scroll_offset_y;
+        GST_DEBUG_OBJECT (overlay,
+            "Applied scroll %s: offset_y=%.2f, new ypos=%d", attrs->scroll,
+            scroll_offset_y, *ypos);
+      } else {
+        GST_WARNING_OBJECT (overlay,
+            "Skipping scroll due to invalid timestamps: " "current_time=%"
+            GST_TIME_FORMAT ", span_start=%" GST_TIME_FORMAT,
+            GST_TIME_ARGS (current_time), GST_TIME_ARGS (span->start_time));
+      }
+    }
+
+    /* Clamp to video bounds */
+    *xpos = CLAMP (*xpos, 0, overlay->width - span->ink_rect.width);
+    *ypos = CLAMP (*ypos, 0, overlay->height - span->ink_rect.height);
+    GST_DEBUG_OBJECT (overlay,
+        "Using WebVTT positioning: cue_align='%s', align='%s', region_width=%.1fpx, "
+        "regionanchor=(%.1f%%,%.1f%%), viewportanchor=(%.1f%%,%.1f%%), "
+        "scroll='%s', pos=(%d,%d)", GST_STR_NULL (attrs->cue_align),
+        GST_STR_NULL (attrs->align), region_width_px, attrs->regionanchor_x,
+        attrs->regionanchor_y, attrs->viewportanchor_x, attrs->viewportanchor_y,
+        attrs->scroll, *xpos, *ypos);
+  } else {
+    GST_DEBUG_OBJECT (overlay,
+        "Using fallback positioning: no valid WebVTT positioning attributes (valid=%d)",
+        attrs->valid);
+    /* Fallback to default alignment logic, using bottom-center for non-positioned cues */
+    switch (overlay->halign) {
+      case GST_BASE_TEXT_OVERLAY_HALIGN_LEFT:
+        *xpos = overlay->xpad;
+        break;
+      case GST_BASE_TEXT_OVERLAY_HALIGN_CENTER:
+        *xpos = (overlay->width - width) / 2;
+        break;
+      case GST_BASE_TEXT_OVERLAY_HALIGN_RIGHT:
+        *xpos = overlay->width - width - overlay->xpad;
+        break;
+      case GST_BASE_TEXT_OVERLAY_HALIGN_POS:
+        *xpos = (gint) (overlay->width * overlay->xpos) - width / 2;
+        *xpos = CLAMP (*xpos, 0, overlay->width - width);
+        break;
+      case GST_BASE_TEXT_OVERLAY_HALIGN_ABSOLUTE:
+        *xpos = (overlay->width - width) * overlay->xpos;
+        break;
+      default:
         *xpos = 0;
-      break;
-    case GST_BASE_TEXT_OVERLAY_HALIGN_ABSOLUTE:
-      *xpos = (overlay->width - overlay->text_width) * overlay->xpos;
-      break;
-    default:
-      *xpos = 0;
-  }
-  *xpos += overlay->deltax;
+        break;
+    }
+    *xpos += overlay->deltax;
+    switch (overlay->valign) {
+      case GST_BASE_TEXT_OVERLAY_VALIGN_BOTTOM:
+        *ypos = overlay->height - height - overlay->ypad;
+        break;
+      case GST_BASE_TEXT_OVERLAY_VALIGN_BASELINE:
+        *ypos = overlay->height - height - overlay->ypad;
+        break;
+      case GST_BASE_TEXT_OVERLAY_VALIGN_TOP:
+        *ypos = overlay->ypad;
+        break;
+      case GST_BASE_TEXT_OVERLAY_VALIGN_POS:
+        *ypos = (gint) (overlay->height * overlay->ypos) - height / 2;
+        *ypos = CLAMP (*ypos, 0, overlay->height - height);
+        break;
+      case GST_BASE_TEXT_OVERLAY_VALIGN_ABSOLUTE:
+        *ypos = (overlay->height - height) * overlay->ypos;
+        break;
+      case GST_BASE_TEXT_OVERLAY_VALIGN_CENTER:
+        *ypos = (overlay->height - height) / 2;
+        break;
+      default:
+        *ypos = overlay->ypad;
+        break;
+    }
 
-  *ypos = overlay->ink_rect.y - overlay->logical_rect.y;
-  switch (overlay->valign) {
-    case GST_BASE_TEXT_OVERLAY_VALIGN_BOTTOM:
-      /* This will be the same as baseline, if there is enough padding,
-       * otherwise it will avoid clipping the text */
-      *ypos += overlay->height - height - overlay->ypad;
-      *ypos = MIN (overlay->height - overlay->ink_rect.height, *ypos);
-      break;
-    case GST_BASE_TEXT_OVERLAY_VALIGN_BASELINE:
-      *ypos += overlay->height - height - overlay->ypad;
-      /* Don't clip, this would not respect the base line */
-      break;
-    case GST_BASE_TEXT_OVERLAY_VALIGN_TOP:
-      *ypos += overlay->ypad;
-      *ypos = MAX (0.0, *ypos);
-      break;
-    case GST_BASE_TEXT_OVERLAY_VALIGN_POS:
-      *ypos = (gint) (overlay->height * overlay->ypos) - height / 2;
-      *ypos = CLAMP (*ypos, 0, overlay->height - overlay->ink_rect.height);
-      break;
-    case GST_BASE_TEXT_OVERLAY_VALIGN_ABSOLUTE:
-      *ypos = (overlay->height - overlay->text_height) * overlay->ypos;
-      break;
-    case GST_BASE_TEXT_OVERLAY_VALIGN_CENTER:
-      *ypos = (overlay->height - height) / 2;
-      break;
-    default:
-      *ypos = overlay->ypad;
-      break;
-  }
-  *ypos += overlay->deltay;
+    /* Force bottom alignment for non-positioned cues */
+    *ypos = overlay->height - height - overlay->ypad;
+    *ypos += overlay->deltay;
 
-  overlay->text_x = *xpos;
-  overlay->text_y = *ypos;
-
-  GST_DEBUG_OBJECT (overlay, "Placing overlay at (%d, %d)", *xpos, *ypos);
-}
-
-static inline void
-gst_base_text_overlay_set_composition (GstBaseTextOverlay * overlay)
-{
-  static gint alt_idx;
-  gint xpos, ypos, alt_xpos, alt_ypos;
-  GstVideoOverlayRectangle *rectangle, *alt_rect = NULL;
-
-  if (overlay->text_image) {
-    gint render_width, render_height;
-
-    gst_base_text_overlay_get_pos (overlay, &xpos, &ypos);
-
-    render_width = overlay->ink_rect.width;
-    render_height = overlay->ink_rect.height;
+    /* Apply CSS text-align for WebVTT cues */
+    if (attrs->valid && attrs->align && *attrs->align != '\0') {
+      if (g_strcmp0 (attrs->align, "left") == 0) {
+        *xpos = overlay->xpad;
+      } else if (g_strcmp0 (attrs->align, "center") == 0) {
+        *xpos = (overlay->width - width) / 2;
+      } else if (g_strcmp0 (attrs->align, "right") == 0
+          || g_strcmp0 (attrs->align, "end") == 0) {
+        *xpos = overlay->width - width - overlay->xpad;
+      }
+      GST_DEBUG_OBJECT (overlay,
+          "Applied CSS align=%s in fallback, adjusted xpos=%d", attrs->align,
+          *xpos);
+    }
 
     GST_DEBUG_OBJECT (overlay,
-        "updating composition for '%s' with window size %dx%d, "
-        "buffer size %dx%d, render size %dx%d and position (%d, %d)",
-        overlay->default_text, overlay->window_width, overlay->window_height,
-        overlay->text_width, overlay->text_height, render_width, render_height,
-        xpos, ypos);
+        "Using fallback positioning: halign=%d, valign=bottom, pos=(%d,%d)",
+        overlay->halign, *xpos, *ypos);
+  }
 
-    gst_buffer_add_video_meta (overlay->text_image, GST_VIDEO_FRAME_FLAG_NONE,
+  span->text_x = *xpos;
+  span->text_y = *ypos;
+  GST_DEBUG_OBJECT (overlay, "Final overlay position: (%d, %d)", *xpos, *ypos);
+}
+
+
+
+  /* Helper compare function */
+static gint
+compare_counters (gconstpointer a, gconstpointer b)
+{
+  guint aa = GPOINTER_TO_UINT (a);
+  guint bb = GPOINTER_TO_UINT (b);
+  return (aa > bb) - (aa < bb);
+}
+
+
+
+static void
+gst_base_text_overlay_set_composition (GstBaseTextOverlay * overlay)
+{
+  static gint alt_idx = 0;
+  GstVideoOverlayComposition *final_composition = NULL;
+  gboolean composition_changed = FALSE;
+  GHashTable *reused_rectangles =
+      g_hash_table_new (g_direct_hash, g_direct_equal);
+  GList *current_counters = NULL;
+  GList *prev_counters = NULL;
+  GList *tmp;
+  gboolean counters_match = TRUE;
+  GstClockTime current_time = overlay->segment.position;
+
+  GST_DEBUG_OBJECT (overlay,
+      "Starting composition update at time %" GST_TIME_FORMAT,
+      GST_TIME_ARGS (current_time));
+
+  /* Validate overlay object */
+  if (!GST_IS_BASE_TEXT_OVERLAY (overlay)) {
+    GST_ERROR_OBJECT (overlay, "Invalid overlay object");
+    g_hash_table_destroy (reused_rectangles);
+    return;
+  }
+
+  GST_BASE_TEXT_OVERLAY_LOCK (overlay);
+  /* Check if text_spans is valid */
+  if (!overlay->text_spans) {
+    GST_DEBUG_OBJECT (overlay,
+        "text_spans is empty, creating empty composition");
+    final_composition = gst_video_overlay_composition_new (NULL);
+    goto update_composition;
+  }
+
+  /* Validate text_spans list integrity */
+  for (GList * l = overlay->text_spans; l; l = l->next) {
+    if (!l || !l->data) {
+      GST_WARNING_OBJECT (overlay,
+          "Found invalid node in text_spans at %p, clearing list", l);
+      g_list_free_full (overlay->text_spans,
+          (GDestroyNotify) gst_base_text_overlay_text_span_clear);
+      overlay->text_spans = NULL;
+      final_composition = gst_video_overlay_composition_new (NULL);
+      goto update_composition;
+    }
+  }
+
+  /* Collect current counters */
+  for (GList * l = overlay->text_spans; l; l = l->next) {
+    GstBaseTextOverlayTextSpan *span = (GstBaseTextOverlayTextSpan *) l->data;
+    if (!span || !span->attrs.cue_id || !span->pango_markup
+        || !span->attrs.valid) {
+      GST_WARNING_OBJECT (overlay,
+          "Invalid span at %p: cue_id=%p, pango_markup=%p, valid=%d", span,
+          span ? span->attrs.cue_id : NULL, span ? span->pango_markup : NULL,
+          span ? span->attrs.valid : 0);
+      continue;
+    }
+    current_counters =
+        g_list_append (current_counters,
+        GUINT_TO_POINTER (span->attrs.counter));
+    GST_DEBUG_OBJECT (overlay,
+        "Current span: counter=%u, ID=%s, need_render=%d, text_image=%p",
+        span->attrs.counter, GST_STR_NULL (span->attrs.cue_id),
+        span->need_render, span->text_image);
+  }
+  current_counters =
+      g_list_sort (current_counters, (GCompareFunc) compare_counters);
+
+  /* Collect previous counters */
+  for (GList * l = overlay->prev_text_spans; l; l = l->next) {
+    GstBaseTextOverlayTextSpan *span = (GstBaseTextOverlayTextSpan *) l->data;
+    if (!l || !l->data || !span || !span->attrs.cue_id || !span->pango_markup
+        || !span->attrs.valid) {
+      GST_WARNING_OBJECT (overlay,
+          "Invalid prev span at %p: cue_id=%p, pango_markup=%p, valid=%d", span,
+          span ? span->attrs.cue_id : NULL, span ? span->pango_markup : NULL,
+          span ? span->attrs.valid : 0);
+      continue;
+    }
+    prev_counters =
+        g_list_append (prev_counters, GUINT_TO_POINTER (span->attrs.counter));
+    GST_DEBUG_OBJECT (overlay, "Prev span: counter=%u, ID=%s",
+        span->attrs.counter, GST_STR_NULL (span->attrs.cue_id));
+  }
+  prev_counters = g_list_sort (prev_counters, (GCompareFunc) compare_counters);
+
+  /* Compare counters */
+  tmp = current_counters;
+  for (GList * l = prev_counters; l && tmp; l = l->next, tmp = tmp->next) {
+    if (GPOINTER_TO_UINT (l->data) != GPOINTER_TO_UINT (tmp->data)) {
+      counters_match = FALSE;
+      GST_DEBUG_OBJECT (overlay, "Counter mismatch: prev %u != current %u",
+          GPOINTER_TO_UINT (l->data), GPOINTER_TO_UINT (tmp->data));
+      break;
+    }
+  }
+  if (g_list_length (current_counters) != g_list_length (prev_counters)) {
+    counters_match = FALSE;
+    GST_DEBUG_OBJECT (overlay,
+        "Counter list length mismatch: current %d, prev %d",
+        g_list_length (current_counters), g_list_length (prev_counters));
+  }
+  g_list_free (current_counters);
+  g_list_free (prev_counters);
+
+  /* Check for scrolling spans */
+  gboolean has_scrolling = FALSE;
+  for (GList * l = overlay->text_spans; l; l = l->next) {
+    GstBaseTextOverlayTextSpan *span = (GstBaseTextOverlayTextSpan *) l->data;
+    if (!l || !l->data || !span || !span->attrs.cue_id || !span->pango_markup
+        || !span->attrs.valid) {
+      GST_WARNING_OBJECT (overlay,
+          "Invalid span (scroll check) at %p: cue_id=%p, pango_markup=%p, valid=%d",
+          span, span ? span->attrs.cue_id : NULL,
+          span ? span->pango_markup : NULL, span ? span->attrs.valid : 0);
+      continue;
+    }
+    if (g_strcmp0 (span->attrs.scroll, "up") == 0 ||
+        g_strcmp0 (span->attrs.scroll, "down") == 0) {
+      has_scrolling = TRUE;
+      GST_DEBUG_OBJECT (overlay,
+          "Scrolling detected for span ID %s (scroll: %s)",
+          GST_STR_NULL (span->attrs.cue_id), span->attrs.scroll);
+      break;
+    }
+  }
+
+  if (counters_match && overlay->prev_composition && !has_scrolling) {
+    GST_DEBUG_OBJECT (overlay,
+        "Counters match and no scrolling, keeping cached composition");
+    g_hash_table_destroy (reused_rectangles);
+    GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
+    return;
+  }
+
+  GST_DEBUG_OBJECT (overlay,
+      "Rebuilding composition (counters_match: %d, has_scrolling: %d)",
+      counters_match, has_scrolling);
+
+  /* Process current text spans */
+  GList *valid_spans = NULL;
+  for (GList * l = overlay->text_spans; l; l = l->next) {
+    GstBaseTextOverlayTextSpan *span;
+    GstVideoOverlayComposition *span_composition = NULL;
+    GstVideoOverlayRectangle *rectangle = NULL, *alt_rect = NULL;
+
+    if (!l || !l->data) {
+      GST_WARNING_OBJECT (overlay,
+          "NULL node or data in text_spans at %p, skipping", l);
+      continue;
+    }
+    span = (GstBaseTextOverlayTextSpan *) l->data;
+    if (!span || !span->attrs.cue_id || !span->pango_markup
+        || !span->attrs.valid) {
+      GST_WARNING_OBJECT (overlay,
+          "Invalid span at %p: cue_id=%p, pango_markup=%p, valid=%d", span,
+          span ? span->attrs.cue_id : NULL, span ? span->pango_markup : NULL,
+          span ? span->attrs.valid : 0);
+      continue;
+    }
+
+    /* Check if text_image is valid */
+    if (!span->text_image) {
+      GST_DEBUG_OBJECT (overlay, "No text image for span ID %s, skipping",
+          GST_STR_NULL (span->attrs.cue_id));
+      continue;
+    }
+
+    /* Validate rectangles */
+    gboolean span_valid = span->logical_rect.width > 0
+        && span->logical_rect.height > 0 && span->ink_rect.width > 0
+        && span->ink_rect.height > 0;
+    if (!span_valid) {
+      GST_WARNING_OBJECT (overlay, "Invalid rectangles for span ID %s: "
+          "logical_rect=(%d,%d,%d,%d), ink_rect=(%d,%d,%d,%d)",
+          GST_STR_NULL (span->attrs.cue_id),
+          span->logical_rect.x, span->logical_rect.y,
+          span->logical_rect.width, span->logical_rect.height,
+          span->ink_rect.x, span->ink_rect.y,
+          span->ink_rect.width, span->ink_rect.height);
+      continue;
+    }
+
+    valid_spans = g_list_append (valid_spans, span);
+
+    gint xpos, ypos, alt_xpos, alt_ypos;
+    gchar *span_id;
+
+    if (!span->text_image) {
+      GST_DEBUG_OBJECT (overlay, "No text image for span with ID %s, skipping",
+          GST_STR_NULL (span->attrs.cue_id));
+      continue;
+    }
+
+    /* Use temporary span ID */
+    span_id =
+        span->attrs.cue_id ? g_strdup (span->
+        attrs.cue_id) : g_strdup_printf ("span_%p", span);
+    GST_DEBUG_OBJECT (overlay,
+        "Processing span ID %s (need_render: %d, scroll: %s)", span_id,
+        span->need_render, GST_STR_NULL (span->attrs.scroll));
+
+    /* Calculate position with current time */
+    gst_base_text_overlay_get_pos (overlay, span, &xpos, &ypos, current_time);
+    GST_DEBUG_OBJECT (overlay, "Calculated position for span ID %s: (%d, %d)",
+        span_id, xpos, ypos);
+
+    gint render_width = span->ink_rect.width;
+    gint render_height = span->ink_rect.height;
+
+    /* Create new rectangle for the span */
+    span->text_image = gst_buffer_make_writable (span->text_image);
+    if (!span->text_image) {
+      GST_WARNING_OBJECT (overlay,
+          "Failed to make text_image writable for span ID %s", span_id);
+      g_free (span_id);
+      continue;
+    }
+    gst_buffer_add_video_meta (span->text_image,
+        GST_VIDEO_FRAME_FLAG_NONE,
         GST_VIDEO_OVERLAY_COMPOSITION_FORMAT_RGB,
-        overlay->text_width, overlay->text_height);
+        span->text_width, span->text_height);
+    rectangle = gst_video_overlay_rectangle_new_raw (span->text_image,
+        xpos, ypos,
+        render_width,
+        render_height, GST_VIDEO_OVERLAY_FORMAT_FLAG_PREMULTIPLIED_ALPHA);
+    GST_DEBUG_OBJECT (overlay, "Created rectangle for span ID %s at (%d, %d)",
+        span_id, xpos, ypos);
 
-    rectangle = gst_video_overlay_rectangle_new_raw (overlay->text_image,
-        xpos, ypos, render_width, render_height,
-        GST_VIDEO_OVERLAY_FORMAT_FLAG_PREMULTIPLIED_ALPHA);
+    /* Create or update span composition */
+    span_composition = gst_video_overlay_composition_new (rectangle);
+    g_hash_table_insert (overlay->span_compositions, g_strdup (span_id),
+        span_composition);
+    composition_changed = TRUE;
+    GST_DEBUG_OBJECT (overlay, "Inserted/updated span composition for ID %s",
+        span_id);
 
-    if (overlay->alt_render) {
+    /* Handle alternate rendering if enabled */
+    if (overlay->alt_render && rectangle) {
       gint num_x = (overlay->window_width - xpos) / render_width;
       gint num_y = (overlay->window_height - ypos) / render_height;
-
       if (num_x < 2 && num_y < 2) {
-        GST_ERROR ("Not enough space on the frame for an alternate position");
+        GST_ERROR_OBJECT (overlay,
+            "Not enough space for alternate position for span ID %s", span_id);
       } else {
-        /* Find the next available slot in sequence for the secondary/alt
-         * display of the text overlay rectangle. We want to go up to down,
-         * left to right, all wrapping. */
         alt_xpos = xpos + (alt_idx / num_y) * render_width;
         alt_ypos = ypos + (alt_idx % num_y) * render_height;
-        alt_rect = gst_video_overlay_rectangle_new_raw (overlay->text_image,
-            alt_xpos, alt_ypos, render_width, render_height,
-            GST_VIDEO_OVERLAY_FORMAT_FLAG_PREMULTIPLIED_ALPHA);
-        /* Increment with wrapping */
+        GstBuffer *alt_text_image =
+            gst_buffer_make_writable (gst_buffer_ref (span->text_image));
+        if (alt_text_image) {
+          alt_rect = gst_video_overlay_rectangle_new_raw (alt_text_image,
+              alt_xpos,
+              alt_ypos,
+              render_width,
+              render_height, GST_VIDEO_OVERLAY_FORMAT_FLAG_PREMULTIPLIED_ALPHA);
+          gst_buffer_unref (alt_text_image);
+          GST_DEBUG_OBJECT (overlay,
+              "Created alternate rectangle for span ID %s at (%d, %d)", span_id,
+              alt_xpos, alt_ypos);
+          gst_video_overlay_composition_add_rectangle (span_composition,
+              alt_rect);
+          gst_video_overlay_rectangle_unref (alt_rect);
+        } else {
+          GST_WARNING_OBJECT (overlay,
+              "Failed to make writable copy for alternate rectangle for span ID %s",
+              span_id);
+        }
         alt_idx++;
         alt_idx %= (num_x * num_y);
       }
@@ -1746,19 +2354,52 @@ gst_base_text_overlay_set_composition (GstBaseTextOverlay * overlay)
       gst_video_overlay_composition_unref (overlay->composition);
     overlay->composition = gst_video_overlay_composition_new (rectangle);
 
-    if (alt_rect) {
-      gst_video_overlay_composition_add_rectangle (overlay->composition,
-          alt_rect);
-      gst_video_overlay_rectangle_unref (alt_rect);
+    if (rectangle) {
+      if (!final_composition) {
+        final_composition = gst_video_overlay_composition_new (rectangle);
+      } else {
+        gst_video_overlay_composition_add_rectangle (final_composition,
+            rectangle);
+      }
+      gst_video_overlay_rectangle_unref (rectangle);
     }
 
-    gst_video_overlay_rectangle_unref (rectangle);
-
-  } else if (overlay->composition) {
-    gst_video_overlay_composition_unref (overlay->composition);
-    overlay->composition = NULL;
+    g_free (span_id);
   }
+
+update_composition:
+  /* Create an empty composition if no spans */
+  if (!final_composition) {
+    final_composition = gst_video_overlay_composition_new (NULL);
+    GST_DEBUG_OBJECT (overlay, "Created empty final composition");
+  }
+
+  /* Update previous spans for comparison */
+  g_list_free_full (overlay->prev_text_spans,
+      (GDestroyNotify) gst_base_text_overlay_text_span_clear);
+  overlay->prev_text_spans =
+      g_list_copy_deep (valid_spans,
+      (GCopyFunc) gst_base_text_overlay_text_span_copy, NULL);
+  g_list_free (valid_spans);
+  GST_DEBUG_OBJECT (overlay, "Updated prev_text_spans (length: %d)",
+      g_list_length (overlay->prev_text_spans));
+
+  /* Store the final composition */
+  if (composition_changed) {
+    GST_DEBUG_OBJECT (overlay,
+        "Composition changed, updating final composition");
+    if (overlay->prev_composition) {
+      gst_video_overlay_composition_unref (overlay->prev_composition);
+    }
+    overlay->prev_composition = final_composition;
+  } else {
+    gst_video_overlay_composition_unref (final_composition);
+  }
+
+  g_hash_table_destroy (reused_rectangles);
+  GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
 }
+
 
 static gboolean
 gst_text_overlay_filter_foreground_attr (PangoAttribute * attr, gpointer data)
@@ -1772,7 +2413,7 @@ gst_text_overlay_filter_foreground_attr (PangoAttribute * attr, gpointer data)
 
 static void
 gst_base_text_overlay_render_pangocairo (GstBaseTextOverlay * overlay,
-    const gchar * string, gint textlen)
+    GstBaseTextOverlayTextSpan * span, const gchar * string, gint textlen)
 {
   cairo_t *cr;
   cairo_surface_t *surface;
@@ -1788,6 +2429,11 @@ gst_base_text_overlay_render_pangocairo (GstBaseTextOverlay * overlay,
   gint xpad = 0, ypad = 0;
   GstBuffer *buffer;
   GstMapInfo map;
+  GstBaseTextOverlayWebVTTAttributes *attrs = &span->attrs;
+
+  if (overlay->use_vertical_render) {
+    pango_context_set_base_gravity (overlay->pango_context, PANGO_GRAVITY_EAST);
+  }
 
   if (overlay->auto_adjust_size) {
     /* 640 pixel is default */
@@ -1858,6 +2504,17 @@ gst_base_text_overlay_render_pangocairo (GstBaseTextOverlay * overlay,
   /* get subtitle image size */
   pango_layout_get_pixel_extents (overlay->layout, &ink_rect, &logical_rect);
 
+  /* Apply WebVTT region width if available */
+  if (attrs->valid) {
+    /* Use region width from WebVTT (e.g., 50.0% of video width) */
+    unscaled_width = overlay->width * (attrs->region_width / 100.0);
+    unscaled_width -= (shadow_offset + outline_offset); /* Account for shadow/outline */
+    gst_base_text_overlay_set_wrap_mode (overlay, unscaled_width);
+    pango_layout_get_pixel_extents (overlay->layout, &ink_rect, &logical_rect);
+    GST_DEBUG_OBJECT (overlay, "Set layout width to WebVTT region width: %dpx",
+        unscaled_width);
+  }
+
   unscaled_width = ink_rect.width + shadow_offset + outline_offset;
   width = ceil (unscaled_width * scalef_x);
 
@@ -1906,41 +2563,39 @@ gst_base_text_overlay_render_pangocairo (GstBaseTextOverlay * overlay,
       "(shadow %f, outline %f)", unscaled_width, unscaled_height,
       shadow_offset, outline_offset);
 
-
   /* Save and scale the rectangles so get_pos() can place the text */
-  overlay->ink_rect.x =
+  span->ink_rect.x =
       ceil ((ink_rect.x - ceil (outline_offset / 2.0l)) * scalef_x);
-  overlay->ink_rect.y =
+  span->ink_rect.y =
       ceil ((ink_rect.y - ceil (outline_offset / 2.0l)) * scalef_y);
-  overlay->ink_rect.width = width;
-  overlay->ink_rect.height = height;
+  span->ink_rect.width = width;
+  span->ink_rect.height = height;
 
-  overlay->logical_rect.x =
+  span->logical_rect.x =
       ceil ((logical_rect.x - ceil (outline_offset / 2.0l)) * scalef_x);
-  overlay->logical_rect.y =
+  span->logical_rect.y =
       ceil ((logical_rect.y - ceil (outline_offset / 2.0l)) * scalef_y);
-  overlay->logical_rect.width =
+  span->logical_rect.width =
       ceil ((logical_rect.width + shadow_offset + outline_offset) * scalef_x);
-  overlay->logical_rect.height =
+  span->logical_rect.height =
       ceil ((logical_rect.height + shadow_offset + outline_offset) * scalef_y);
 
   /* flip the rectangle if doing vertical render */
   if (overlay->use_vertical_render) {
-    PangoRectangle tmp = overlay->ink_rect;
+    PangoRectangle tmp = span->ink_rect;
 
-    overlay->ink_rect.x = tmp.y;
-    overlay->ink_rect.y = tmp.x;
-    overlay->ink_rect.width = tmp.height;
-    overlay->ink_rect.height = tmp.width;
-    /* We want the top left correct, but we now have the top right */
-    overlay->ink_rect.x += overlay->ink_rect.width;
+    span->ink_rect.x = tmp.y;
+    span->ink_rect.y = tmp.x;
+    span->ink_rect.width = tmp.height;
+    span->ink_rect.height = tmp.width;
+    span->ink_rect.x += span->ink_rect.width;
 
-    tmp = overlay->logical_rect;
-    overlay->logical_rect.x = tmp.y;
-    overlay->logical_rect.y = tmp.x;
-    overlay->logical_rect.width = tmp.height;
-    overlay->logical_rect.height = tmp.width;
-    overlay->logical_rect.x += overlay->logical_rect.width;
+    tmp = span->logical_rect;
+    span->logical_rect.x = tmp.y;
+    span->logical_rect.y = tmp.x;
+    span->logical_rect.width = tmp.height;
+    span->logical_rect.height = tmp.width;
+    span->logical_rect.x += span->logical_rect.width;
   }
 
   /* scale to reported window size */
@@ -1999,7 +2654,7 @@ gst_base_text_overlay_render_pangocairo (GstBaseTextOverlay * overlay,
 
   /* reallocate overlay buffer */
   buffer = gst_buffer_new_and_alloc (4 * width * height);
-  gst_buffer_replace (&overlay->text_image, buffer);
+  gst_buffer_replace (&span->text_image, buffer);
   gst_buffer_unref (buffer);
 
   gst_buffer_map (buffer, &map, GST_MAP_READWRITE);
@@ -2084,11 +2739,9 @@ gst_base_text_overlay_render_pangocairo (GstBaseTextOverlay * overlay,
   cairo_surface_destroy (surface);
   gst_buffer_unmap (buffer, &map);
   if (width != 0)
-    overlay->text_width = width;
+    span->text_width = width;
   if (height != 0)
-    overlay->text_height = height;
-
-  gst_base_text_overlay_set_composition (overlay);
+    span->text_height = height;
 }
 
 static inline void
@@ -2254,16 +2907,22 @@ ARGB_SHADE_FUNCTION (ABGR, 1);
 ARGB_SHADE_FUNCTION (RGBA, 0);
 ARGB_SHADE_FUNCTION (BGRA, 0);
 
+
+
 static void
 gst_base_text_overlay_render_text (GstBaseTextOverlay * overlay,
     const gchar * text, gint textlen)
 {
   gchar *string;
+  GList *l;
 
-  if (!overlay->need_render) {
-    GST_DEBUG_OBJECT (overlay, "Using previously rendered text.");
-    return;
-  }
+  /* uncommenting will cause final subtitle to not get rendered if it overlaps in time with penultimate subtitile */
+  /*
+     if (!overlay->need_render) {
+     GST_DEBUG_OBJECT (overlay, "Using previously rendered text.");
+     return;
+     }
+   */
 
   /* -1 is the whole string */
   if (text != NULL && textlen < 0) {
@@ -2277,14 +2936,32 @@ gst_base_text_overlay_render_text (GstBaseTextOverlay * overlay,
   }
   g_strdelimit (string, "\r\t", ' ');
   textlen = strlen (string);
-
   /* FIXME: should we check for UTF-8 here? */
-
   GST_DEBUG_OBJECT (overlay, "Rendering '%s'", string);
-  gst_base_text_overlay_render_pangocairo (overlay, string, textlen);
-
+  for (l = overlay->text_spans; l; l = l->next) {
+    GstBaseTextOverlayTextSpan *span = l->data;
+    /* uncommenting will cause final subtitle to not get rendered if it overlaps in time with penultimate subtitile */
+    /*
+       if (!span->need_render) {
+       GST_DEBUG_OBJECT (overlay, "Skipping render for unchanged span ID %s",
+       GST_STR_NULL (span->attrs.cue_id));
+       continue;
+       }
+     */
+    if (span->pango_markup && *span->pango_markup != '\0') {
+      gint span_len = strlen (span->pango_markup);
+      while (span_len > 0 && (span->pango_markup[span_len - 1] == '\n' ||
+              span->pango_markup[span_len - 1] == '\r')) {
+        span_len--;
+      }
+      gst_base_text_overlay_render_pangocairo (overlay, span,
+          span->pango_markup, span_len);
+    } else {
+      gst_base_text_overlay_render_pangocairo (overlay, span, " ", 1);
+    }
+    span->need_render = FALSE;  /* Reset after rendering */
+  }
   g_free (string);
-
   overlay->need_render = FALSE;
 }
 
@@ -2362,14 +3039,27 @@ gst_base_text_overlay_shade_background (GstBaseTextOverlay * overlay,
   }
 }
 
+
 static GstFlowReturn
 gst_base_text_overlay_push_frame (GstBaseTextOverlay * overlay,
     GstBuffer * video_frame)
 {
   GstVideoFrame frame;
+  GList *l;
+  GstClockTime current_time = GST_BUFFER_TIMESTAMP (video_frame);       /* Use buffer timestamp */
 
-  if (overlay->composition == NULL)
-    goto done;
+  if (overlay->text_spans == NULL || g_list_length (overlay->text_spans) == 0) {
+    GST_DEBUG_OBJECT (overlay, "No text spans to render, pushing buffer as is");
+    return gst_pad_push (overlay->srcpad, video_frame);
+  }
+
+  /* Update composition for all spans */
+  gst_base_text_overlay_set_composition (overlay);
+
+  if (overlay->prev_composition == NULL) {
+    GST_DEBUG_OBJECT (overlay, "No composition created, pushing buffer as is");
+    return gst_pad_push (overlay->srcpad, video_frame);
+  }
 
   if (gst_pad_check_reconfigure (overlay->srcpad)) {
     if (!gst_base_text_overlay_negotiate (overlay, NULL)) {
@@ -2385,43 +3075,42 @@ gst_base_text_overlay_push_frame (GstBaseTextOverlay * overlay,
   video_frame = gst_buffer_make_writable (video_frame);
 
   if (overlay->attach_compo_to_buffer) {
-    GST_DEBUG_OBJECT (overlay, "Attaching text overlay image to video buffer");
+    GST_DEBUG_OBJECT (overlay,
+        "Attaching text overlay composition to video buffer");
     gst_buffer_add_video_overlay_composition_meta (video_frame,
-        overlay->composition);
-    /* FIXME: emulate shaded background box if want_shading=true */
-    goto done;
+        overlay->prev_composition);
+    return gst_pad_push (overlay->srcpad, video_frame);
   }
 
   if (!gst_video_frame_map (&frame, &overlay->info, video_frame,
-          GST_MAP_READWRITE))
-    goto invalid_frame;
-
-  /* shaded background box */
-  if (overlay->want_shading) {
-    gint xpos, ypos;
-
-    gst_base_text_overlay_get_pos (overlay, &xpos, &ypos);
-
-    gst_base_text_overlay_shade_background (overlay, &frame,
-        xpos, xpos + overlay->text_width, ypos, ypos + overlay->text_height);
+          GST_MAP_READWRITE)) {
+    GST_DEBUG_OBJECT (overlay, "Failed to map video frame");
+    gst_buffer_unref (video_frame);
+    return GST_FLOW_OK;
   }
 
-  gst_video_overlay_composition_blend (overlay->composition, &frame);
+  /* Apply shaded background for each text span */
+  if (overlay->want_shading) {
+    for (l = overlay->text_spans; l; l = l->next) {
+      GstBaseTextOverlayTextSpan *span = l->data;
+      if (span->text_image) {
+        gint xpos, ypos;
+        gst_base_text_overlay_get_pos (overlay, span, &xpos, &ypos,
+            current_time);
+        gst_base_text_overlay_shade_background (overlay, &frame, xpos,
+            xpos + span->text_width, ypos, ypos + span->text_height);
+      }
+    }
+  }
+
+  gst_video_overlay_composition_blend (overlay->prev_composition, &frame);
 
   gst_video_frame_unmap (&frame);
 
-done:
-
   return gst_pad_push (overlay->srcpad, video_frame);
-
-  /* ERRORS */
-invalid_frame:
-  {
-    gst_buffer_unref (video_frame);
-    GST_DEBUG_OBJECT (overlay, "received invalid buffer");
-    return GST_FLOW_OK;
-  }
 }
+
+
 
 static GstPadLinkReturn
 gst_base_text_overlay_text_pad_link (GstPad * pad, GstObject * parent,
@@ -2708,6 +3397,23 @@ gst_base_text_overlay_pop_text (GstBaseTextOverlay * overlay)
   GST_BASE_TEXT_OVERLAY_BROADCAST (overlay);
 }
 
+static gboolean
+attrs_equal_for_scrolling (const GstBaseTextOverlayWebVTTAttributes * a,
+    const GstBaseTextOverlayWebVTTAttributes * b)
+{
+  return g_strcmp0 (a->cue_align, b->cue_align) == 0 &&
+      g_strcmp0 (a->align, b->align) == 0 &&
+      g_strcmp0 (a->vertical, b->vertical) == 0 &&
+      a->region_width == b->region_width &&
+      a->region_lines == b->region_lines &&
+      a->regionanchor_x == b->regionanchor_x &&
+      a->regionanchor_y == b->regionanchor_y &&
+      a->viewportanchor_x == b->viewportanchor_x &&
+      a->viewportanchor_y == b->viewportanchor_y &&
+      g_strcmp0 (a->scroll, b->scroll) == 0 && a->valid == b->valid;
+}
+
+
 /* We receive text buffers here. If they are out of segment we just ignore them.
    If the buffer is in our segment we keep it internally except if another one
    is already waiting here, in that case we wait that it gets kicked out */
@@ -2716,57 +3422,45 @@ gst_base_text_overlay_text_chain (GstPad * pad, GstObject * parent,
     GstBuffer * buffer)
 {
   GstFlowReturn ret = GST_FLOW_OK;
-  GstBaseTextOverlay *overlay = NULL;
+  GstBaseTextOverlay *overlay = GST_BASE_TEXT_OVERLAY (parent);
   gboolean in_seg = FALSE;
   guint64 clip_start = 0, clip_stop = 0;
-
-  overlay = GST_BASE_TEXT_OVERLAY (parent);
-
+  static guint span_index = 0;  /* Ensure unique span IDs for SRT */
   GST_BASE_TEXT_OVERLAY_LOCK (overlay);
-
   if (overlay->text_flushing) {
     GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
     ret = GST_FLOW_FLUSHING;
     GST_LOG_OBJECT (overlay, "text flushing");
     goto beach;
   }
-
   if (overlay->text_eos) {
     GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
     ret = GST_FLOW_EOS;
     GST_LOG_OBJECT (overlay, "text EOS");
     goto beach;
   }
-
-  GST_LOG_OBJECT (overlay, "%" GST_SEGMENT_FORMAT "  BUFFER: ts=%"
+  GST_LOG_OBJECT (overlay, "%" GST_SEGMENT_FORMAT " BUFFER: ts=%"
       GST_TIME_FORMAT ", end=%" GST_TIME_FORMAT, &overlay->segment,
       GST_TIME_ARGS (GST_BUFFER_TIMESTAMP (buffer)),
       GST_TIME_ARGS (GST_BUFFER_TIMESTAMP (buffer) +
           GST_BUFFER_DURATION (buffer)));
-
   if (G_LIKELY (GST_BUFFER_TIMESTAMP_IS_VALID (buffer))) {
     GstClockTime stop;
-
     if (G_LIKELY (GST_BUFFER_DURATION_IS_VALID (buffer)))
       stop = GST_BUFFER_TIMESTAMP (buffer) + GST_BUFFER_DURATION (buffer);
     else
       stop = GST_CLOCK_TIME_NONE;
-
     in_seg = gst_segment_clip (&overlay->text_segment, GST_FORMAT_TIME,
         GST_BUFFER_TIMESTAMP (buffer), stop, &clip_start, &clip_stop);
   } else {
     in_seg = TRUE;
   }
-
   if (in_seg) {
-    /* about to change metadata */
     buffer = gst_buffer_make_writable (buffer);
     if (GST_BUFFER_TIMESTAMP_IS_VALID (buffer))
       GST_BUFFER_TIMESTAMP (buffer) = clip_start;
     if (GST_BUFFER_DURATION_IS_VALID (buffer))
       GST_BUFFER_DURATION (buffer) = clip_stop - clip_start;
-
-    /* Wait for the previous buffer to go away */
     while (overlay->text_buffer != NULL) {
       GST_DEBUG_OBJECT (pad, "Pad has a buffer queued, waiting");
       GST_BASE_TEXT_OVERLAY_WAIT (overlay);
@@ -2777,7 +3471,6 @@ gst_base_text_overlay_text_chain (GstPad * pad, GstObject * parent,
         goto beach;
       }
     }
-
     /* Calculate and store the running time for this text buffer in
      * the current segment. We might receive a new text pad segment
      * event while this buffer is still active, and that would
@@ -2785,15 +3478,12 @@ gst_base_text_overlay_text_chain (GstPad * pad, GstObject * parent,
      */
     overlay->text_buffer_running_time = overlay->text_buffer_running_time_end =
         GST_CLOCK_TIME_NONE;
-
     if (GST_BUFFER_TIMESTAMP_IS_VALID (buffer)) {
       GstClockTime text_start = GST_BUFFER_TIMESTAMP (buffer);
-
       overlay->text_segment.position = clip_start;
       overlay->text_buffer_running_time =
           gst_segment_to_running_time (&overlay->text_segment,
           GST_FORMAT_TIME, text_start);
-
       if (GST_BUFFER_DURATION_IS_VALID (buffer)) {
         GstClockTime text_end = text_start + GST_BUFFER_DURATION (buffer);
         overlay->text_buffer_running_time_end =
@@ -2801,25 +3491,244 @@ gst_base_text_overlay_text_chain (GstPad * pad, GstObject * parent,
             GST_FORMAT_TIME, text_end);
       }
     }
-
-    overlay->text_buffer = buffer;      /* pass ownership of @buffer */
+    if (overlay->have_pango_markup) {
+      GstMapInfo map;
+      gchar *in_text;
+      gsize in_size;
+      GList *new_spans = NULL;
+      GList *old_spans = overlay->text_spans;
+      guint current_span_index = span_index;
+      overlay->text_spans = NULL;
+      gst_buffer_map (buffer, &map, GST_MAP_READ);
+      in_text = (gchar *) map.data;
+      in_size = map.size;
+      if (in_size > 0) {
+        const gchar *ptr = in_text;
+        const gchar *end = in_text + in_size;
+        while (ptr < end) {
+          const gchar *comment_start = strstr (ptr, "<!--vtt");
+          if (!comment_start || comment_start >= end) {
+            // No WebVTT comment, treat as single SRT subtitle
+            GstBaseTextOverlayTextSpan *span =
+                g_new0 (GstBaseTextOverlayTextSpan, 1);
+            gst_base_text_overlay_web_vtt_attributes_init (&span->attrs);
+            span->pango_markup = g_strndup (ptr, end - ptr);
+            span->attrs.cue_id =
+                g_strdup_printf ("span_%u", current_span_index);
+            span->attrs.counter = current_span_index;
+            span->start_time = clip_start;      // Set span start time
+            span->need_render = TRUE;   // Mark new span for rendering
+            span->attrs.valid = TRUE;   // Explicitly validate SRT span
+            new_spans = g_list_append (new_spans, span);
+            GST_DEBUG_OBJECT (overlay,
+                "SRT subtitle, assigned ID: %s, markup: '%s', start_time=%"
+                GST_TIME_FORMAT, span->attrs.cue_id, span->pango_markup,
+                GST_TIME_ARGS (span->start_time));
+            current_span_index++;
+            break;
+          }
+          const gchar *comment_end = strstr (comment_start, "-->");
+          if (!comment_end || comment_end + 3 > end) {
+            GST_WARNING_OBJECT (overlay, "Incomplete VTT comment found");
+            break;
+          }
+          gsize comment_len = comment_end - comment_start + 3;
+          gchar *comment = g_strndup (comment_start, comment_len);
+          GstBaseTextOverlayTextSpan *span =
+              g_new0 (GstBaseTextOverlayTextSpan, 1);
+          gst_base_text_overlay_web_vtt_attributes_init (&span->attrs);
+          if (gst_base_text_overlay_parse_vtt_comment (overlay, comment,
+                  &span->attrs)) {
+            ptr = comment_end + 3;
+            const gchar *next_comment = strstr (ptr, "<!--vtt");
+            gsize markup_len = next_comment ? next_comment - ptr : end - ptr;
+            if (markup_len > 0) {
+              span->pango_markup = g_strndup (ptr, markup_len);
+              span->attrs.cue_id =
+                  g_strdup_printf ("span_%u", current_span_index);
+              span->attrs.counter = current_span_index;
+              span->start_time = clip_start;    // Set span start time
+              span->need_render = TRUE; // Mark new span for rendering
+              new_spans = g_list_append (new_spans, span);
+              GST_DEBUG_OBJECT (overlay,
+                  "Parsed VTT span with markup: '%s', ID: %s, start_time=%"
+                  GST_TIME_FORMAT, span->pango_markup, span->attrs.cue_id,
+                  GST_TIME_ARGS (span->start_time));
+              current_span_index++;
+            } else {
+              span->pango_markup = g_strdup (" ");
+              span->attrs.cue_id =
+                  g_strdup_printf ("span_%u", current_span_index);
+              span->attrs.counter = current_span_index;
+              span->start_time = clip_start;    // Set span start time
+              span->need_render = TRUE; // Mark new span for rendering
+              span->attrs.valid = TRUE; // Explicitly validate SRT span
+              new_spans = g_list_append (new_spans, span);
+              GST_DEBUG_OBJECT (overlay,
+                  "Parsed VTT span with empty markup, ID: %s, start_time=%"
+                  GST_TIME_FORMAT, span->attrs.cue_id,
+                  GST_TIME_ARGS (span->start_time));
+              current_span_index++;
+            }
+            ptr += markup_len;
+          } else {
+            gst_base_text_overlay_text_span_clear (span);
+          }
+          g_free (comment);
+        }
+      } else {
+        GstBaseTextOverlayTextSpan *span =
+            g_new0 (GstBaseTextOverlayTextSpan, 1);
+        gst_base_text_overlay_web_vtt_attributes_init (&span->attrs);
+        span->pango_markup = g_strdup (" ");
+        span->attrs.cue_id = g_strdup_printf ("span_%u", current_span_index);
+        span->attrs.counter = current_span_index;
+        span->start_time = clip_start;  // Set span start time
+        span->need_render = TRUE;       // Mark new span for rendering
+        span->attrs.valid = TRUE;       // Explicitly validate SRT span
+        new_spans = g_list_append (new_spans, span);
+        GST_DEBUG_OBJECT (overlay,
+            "Empty buffer, using default space, ID: %s, start_time=%"
+            GST_TIME_FORMAT, span->attrs.cue_id,
+            GST_TIME_ARGS (span->start_time));
+        current_span_index++;
+      }
+      // Preserve unchanged spans from old_spans
+      for (GList * l = old_spans; l; l = l->next) {
+        GstBaseTextOverlayTextSpan *old_span = l->data;
+        gboolean found = FALSE;
+        for (GList * m = new_spans; m; m = m->next) {
+          GstBaseTextOverlayTextSpan *new_span = m->data;
+          if (g_strcmp0 (old_span->pango_markup, new_span->pango_markup) == 0 &&
+              attrs_equal_for_scrolling (&old_span->attrs, &new_span->attrs)) {
+            found = TRUE;
+            new_span->start_time = old_span->start_time;        /* Keep old start_time to avoid resetting scroll */
+            new_span->need_render = FALSE;      /* Unchanged span, no re-render */
+            if (old_span->text_image) {
+              new_span->text_image = gst_buffer_ref (old_span->text_image);
+            }
+            new_span->ink_rect = old_span->ink_rect;
+            new_span->logical_rect = old_span->logical_rect;
+            new_span->text_width = old_span->text_width;
+            new_span->text_height = old_span->text_height;
+            new_span->text_x = old_span->text_x;
+            new_span->text_y = old_span->text_y;
+            break;
+          }
+        }
+        if (!found) {
+          gst_base_text_overlay_text_span_clear (old_span);
+        }
+      }
+      g_list_free (old_spans);
+      span_index = current_span_index;
+      overlay->text_spans = new_spans;
+      gst_buffer_unmap (buffer, &map);
+    } else {
+      GstMapInfo map;
+      gchar *in_text;
+      gsize in_size;
+      GList *new_spans = NULL;
+      GList *old_spans = overlay->text_spans;
+      guint current_span_index = span_index;
+      overlay->text_spans = NULL;
+      gst_buffer_map (buffer, &map, GST_MAP_READ);
+      in_text = (gchar *) map.data;
+      in_size = map.size;
+      if (in_size > 0) {
+        if (!g_utf8_validate (in_text, in_size, NULL)) {
+          const gchar *end = NULL;
+          in_text = g_strndup (in_text, in_size);
+          while (!g_utf8_validate (in_text, in_size, &end) && end)
+            *((gchar *) end) = '*';
+        }
+        GstBaseTextOverlayTextSpan *span =
+            g_new0 (GstBaseTextOverlayTextSpan, 1);
+        gst_base_text_overlay_web_vtt_attributes_init (&span->attrs);
+        span->pango_markup = g_markup_escape_text (in_text, in_size);
+        span->attrs.cue_id = g_strdup_printf ("span_%u", current_span_index);
+        span->attrs.counter = current_span_index;
+        span->start_time = clip_start;  // Set span start time
+        span->need_render = TRUE;       // Mark new span for rendering
+        span->attrs.valid = TRUE;       // Explicitly validate SRT span
+        new_spans = g_list_append (new_spans, span);
+        GST_DEBUG_OBJECT (overlay,
+            "Non-Pango markup, assigned ID: %s, start_time=%" GST_TIME_FORMAT,
+            span->attrs.cue_id, GST_TIME_ARGS (span->start_time));
+        current_span_index++;
+      } else {
+        GstBaseTextOverlayTextSpan *span =
+            g_new0 (GstBaseTextOverlayTextSpan, 1);
+        gst_base_text_overlay_web_vtt_attributes_init (&span->attrs);
+        span->pango_markup = g_strdup (" ");
+        span->attrs.cue_id = g_strdup_printf ("span_%u", current_span_index);
+        span->attrs.counter = current_span_index;
+        span->start_time = clip_start;  // Set span start time
+        span->need_render = TRUE;       // Mark new span for rendering
+        span->attrs.valid = TRUE;       // Explicitly validate SRT span
+        new_spans = g_list_append (new_spans, span);
+        GST_DEBUG_OBJECT (overlay,
+            "Empty non-Pango buffer, using default space, ID: %s, start_time=%"
+            GST_TIME_FORMAT, span->attrs.cue_id,
+            GST_TIME_ARGS (span->start_time));
+        current_span_index++;
+      }
+      // Preserve unchanged spans from old_spans
+      for (GList * l = old_spans; l; l = l->next) {
+        GstBaseTextOverlayTextSpan *old_span = l->data;
+        gboolean found = FALSE;
+        for (GList * m = new_spans; m; m = m->next) {
+          GstBaseTextOverlayTextSpan *new_span = m->data;
+          if (g_strcmp0 (old_span->pango_markup, new_span->pango_markup) == 0 &&
+              attrs_equal_for_scrolling (&old_span->attrs, &new_span->attrs)) {
+            found = TRUE;
+            new_span->start_time = old_span->start_time;        /* Keep old start_time to avoid resetting scroll */
+            new_span->need_render = FALSE;      /* Unchanged span, no re-render */
+            if (old_span->text_image) {
+              new_span->text_image = gst_buffer_ref (old_span->text_image);
+            }
+            new_span->ink_rect = old_span->ink_rect;
+            new_span->logical_rect = old_span->logical_rect;
+            new_span->text_width = old_span->text_width;
+            new_span->text_height = old_span->text_height;
+            new_span->text_x = old_span->text_x;
+            new_span->text_y = old_span->text_y;
+            break;
+          }
+        }
+        if (!found) {
+          gst_base_text_overlay_text_span_clear (old_span);
+        }
+      }
+      g_list_free (old_spans);
+      span_index = current_span_index;
+      if (in_text != (gchar *) map.data)
+        g_free (in_text);
+      gst_buffer_unmap (buffer, &map);
+      overlay->text_spans = new_spans;
+    }
+    overlay->text_buffer = buffer;
     buffer = NULL;
-
-    /* That's a new text buffer we need to render */
-    overlay->need_render = TRUE;
-
-    /* in case the video chain is waiting for a text buffer, wake it up */
+    overlay->need_render = FALSE;       // Rely on per-span need_render
+    for (GList * l = overlay->text_spans; l; l = l->next) {
+      GstBaseTextOverlayTextSpan *span = l->data;
+      if (span->need_render) {
+        overlay->need_render = TRUE;    // Set global flag if any span needs rendering
+        break;
+      }
+    }
+    GST_DEBUG_OBJECT (overlay, "New text buffer received, need_render=%d",
+        overlay->need_render);
     GST_BASE_TEXT_OVERLAY_BROADCAST (overlay);
   }
-
   GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
-
 beach:
   if (buffer)
     gst_buffer_unref (buffer);
-
   return ret;
 }
+
+
 
 static GstFlowReturn
 gst_base_text_overlay_video_chain (GstPad * pad, GstObject * parent,
@@ -2829,6 +3738,7 @@ gst_base_text_overlay_video_chain (GstPad * pad, GstObject * parent,
   GstBaseTextOverlay *overlay;
   GstFlowReturn ret = GST_FLOW_OK;
   gboolean in_seg = FALSE;
+  gboolean composition_updated = FALSE;
   guint64 start, stop, clip_start = 0, clip_stop = 0;
   gchar *text = NULL;
 
@@ -2848,7 +3758,7 @@ gst_base_text_overlay_video_chain (GstPad * pad, GstObject * parent,
     stop = start + GST_BUFFER_DURATION (buffer);
   }
 
-  GST_LOG_OBJECT (overlay, "%" GST_SEGMENT_FORMAT "  BUFFER: ts=%"
+  GST_LOG_OBJECT (overlay, "%" GST_SEGMENT_FORMAT " BUFFER: ts=%"
       GST_TIME_FORMAT ", end=%" GST_TIME_FORMAT, &overlay->segment,
       GST_TIME_ARGS (start), GST_TIME_ARGS (stop));
 
@@ -2885,6 +3795,9 @@ gst_base_text_overlay_video_chain (GstPad * pad, GstObject * parent,
       stop = start + 1;         /* we need to assume some interval */
     }
   }
+
+  /* Update last frame time for scrolling */
+  overlay->last_frame_time = clip_start;
 
   gst_object_sync_values (GST_OBJECT (overlay), GST_BUFFER_TIMESTAMP (buffer));
 
@@ -2964,10 +3877,11 @@ wait_for_text_buf:
 
       /* Text too old or in the future */
       if (valid_text_time && text_running_time_end <= vid_running_time) {
-        /* text buffer too old, get rid of it and do nothing  */
+        /* text buffer too old, get rid of it and do nothing */
         GST_LOG_OBJECT (overlay, "text buffer too old, popping");
         pop_text = FALSE;
         gst_base_text_overlay_pop_text (overlay);
+        composition_updated = TRUE;
         GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
         goto wait_for_text_buf;
       } else if (valid_text_time && vid_running_time_end <= text_running_time) {
@@ -3026,6 +3940,7 @@ wait_for_text_buf:
 
         gst_buffer_unmap (overlay->text_buffer, &map);
 
+        composition_updated = TRUE;
         GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
         ret = gst_base_text_overlay_push_frame (overlay, buffer);
 
@@ -3037,6 +3952,7 @@ wait_for_text_buf:
       if (pop_text) {
         GST_BASE_TEXT_OVERLAY_LOCK (overlay);
         gst_base_text_overlay_pop_text (overlay);
+        composition_updated = TRUE;
         GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
       }
     } else {
@@ -3078,9 +3994,19 @@ wait_for_text_buf:
         GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
         goto wait_for_text_buf;
       } else {
+        GST_DEBUG_OBJECT (overlay,
+            "no need to wait for a text buffer, using last composition");
         GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
-        GST_LOG_OBJECT (overlay, "no need to wait for a text buffer");
-        ret = gst_pad_push (overlay->srcpad, buffer);
+        if (overlay->prev_composition
+            && g_list_length (overlay->text_spans) > 0) {
+          GST_DEBUG_OBJECT (overlay, "Using cached composition with %d spans",
+              g_list_length (overlay->text_spans));
+          ret = gst_base_text_overlay_push_frame (overlay, buffer);
+        } else {
+          GST_LOG_OBJECT (overlay,
+              "No valid composition or spans, pushing video buffer");
+          ret = gst_pad_push (overlay->srcpad, buffer);
+        }
       }
     }
   }
@@ -3089,6 +4015,21 @@ wait_for_text_buf:
 
   /* Update position */
   overlay->segment.position = clip_start;
+
+  /* Only attach composition if it was updated */
+  if (composition_updated && overlay->prev_composition
+      && overlay->attach_compo_to_buffer) {
+    GstVideoOverlayComposition *comp = overlay->prev_composition;
+    if (comp) {
+      gst_buffer_add_video_overlay_composition_meta (buffer, comp);
+    }
+  }
+  // Update last_frame_time after processing the frame
+  if (GST_BUFFER_TIMESTAMP_IS_VALID (buffer)) {
+    overlay->last_frame_time = clip_start;
+    GST_DEBUG_OBJECT (overlay, "Updated last_frame_time to %" GST_TIME_FORMAT,
+        GST_TIME_ARGS (overlay->last_frame_time));
+  }
 
   return ret;
 
@@ -3133,8 +4074,6 @@ gst_base_text_overlay_change_state (GstElement * element,
       GST_BASE_TEXT_OVERLAY_LOCK (overlay);
       overlay->text_flushing = TRUE;
       overlay->video_flushing = TRUE;
-      /* pop_text will broadcast on the GCond and thus also make the video
-       * chain exit if it's waiting for a text buffer */
       gst_base_text_overlay_pop_text (overlay);
       GST_BASE_TEXT_OVERLAY_UNLOCK (overlay);
       break;
