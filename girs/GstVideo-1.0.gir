@@ -135,6 +135,11 @@ rate will be twice the frame rate from the caps
       <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h"/>
       <type name="utf8" c:type="gchar*"/>
     </constant>
+    <constant name="CAPS_FEATURE_META_GST_VIDEO_LCEVC_META" value="meta:GstVideoLcevcMeta" c:type="GST_CAPS_FEATURE_META_GST_VIDEO_LCEVC_META" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">The meta caps for #GstVideoLcevcMeta</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <type name="utf8" c:type="gchar*"/>
+    </constant>
     <constant name="CAPS_FEATURE_META_GST_VIDEO_META" value="meta:GstVideoMeta" c:type="GST_CAPS_FEATURE_META_GST_VIDEO_META">
       <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.h"/>
       <type name="utf8" c:type="gchar*"/>
@@ -12233,6 +12238,47 @@ mode of the stream.</doc>
         </parameters>
       </function>
     </enumeration>
+    <enumeration name="VideoLcevcFormat" version="1.28" c:type="GstVideoLcevcFormat">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">The different LCEVC format types.</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <member name="unknown" value="0" c:identifier="GST_VIDEO_LCEVC_FORMAT_UNKNOWN">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">The format is not known</doc>
+      </member>
+      <member name="byte_stream" value="1" c:identifier="GST_VIDEO_LCEVC_FORMAT_BYTE_STREAM">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">The format is Annex B</doc>
+      </member>
+      <member name="lvc1" value="2" c:identifier="GST_VIDEO_LCEVC_FORMAT_LVC1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">The format is length prefix</doc>
+      </member>
+    </enumeration>
+    <record name="VideoLcevcMeta" c:type="GstVideoLcevcMeta" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">Video LCEVC data for LCEVC codecs</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <field name="meta" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">parent #GstMeta</doc>
+        <type name="Gst.Meta" c:type="GstMeta"/>
+      </field>
+      <field name="format" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">the format of the LCEVC data</doc>
+        <type name="VideoLcevcFormat" c:type="GstVideoLcevcFormat"/>
+      </field>
+      <field name="prefix_size" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">the prefix size of the LCEVC data</doc>
+        <type name="gsize" c:type="gsize"/>
+      </field>
+      <field name="enhancement_data" writable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h">the LCEVC data</doc>
+        <type name="Gst.Buffer" c:type="GstBuffer*"/>
+      </field>
+      <function name="get_info" c:identifier="gst_video_lcevc_meta_get_info" version="1.28">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">Gets the #GstMetaInfo of the LCEVC meta.</doc>
+        <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+        <return-value transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the #GstVideoLcevcMeta of the LCEVC meta.</doc>
+          <type name="Gst.MetaInfo" c:type="const GstMetaInfo*"/>
+        </return-value>
+      </function>
+    </record>
     <record name="VideoMasteringDisplayInfo" c:type="GstVideoMasteringDisplayInfo" version="1.18">
       <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/video-hdr.h">Mastering display color volume information defined by SMPTE ST 2086
 (a.k.a static HDR metadata).</doc>
@@ -16850,6 +16896,32 @@ parameters.</doc>
         </parameter>
       </parameters>
     </function>
+    <function name="buffer_add_video_lcevc_meta" c:identifier="gst_buffer_add_video_lcevc_meta" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">Attaches GstVideoLcevcMeta metadata to @buffer.</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the #GstVideoLcevcMeta on @buffer.</doc>
+        <type name="VideoLcevcMeta" c:type="GstVideoLcevcMeta*"/>
+      </return-value>
+      <parameters>
+        <parameter name="buffer" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">a #GstBuffer</doc>
+          <type name="Gst.Buffer" c:type="GstBuffer*"/>
+        </parameter>
+        <parameter name="format" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the format of the LCEVC enhancement data</doc>
+          <type name="VideoLcevcFormat" c:type="GstVideoLcevcFormat"/>
+        </parameter>
+        <parameter name="prefix_size" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the prefix size of the LCEVC enhancement data</doc>
+          <type name="gsize" c:type="gsize"/>
+        </parameter>
+        <parameter name="enhancement_data" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the parsed LCEVC enhancement data</doc>
+          <type name="Gst.Buffer" c:type="GstBuffer*"/>
+        </parameter>
+      </parameters>
+    </function>
     <function name="buffer_add_video_meta" c:identifier="gst_buffer_add_video_meta">
       <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">Attaches GstVideoMeta metadata to @buffer with the given parameters and the
 default offsets and strides for @format and @width x @height.
@@ -17194,6 +17266,24 @@ Note: there may be two #GstVideoAFDMeta structs for interlaced video.</doc>
         </parameter>
       </parameters>
     </function-macro>
+    <function name="buffer_get_video_lcevc_meta" c:identifier="gst_buffer_get_video_lcevc_meta" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">Find the #GstVideoLcevcMeta on @buffer with the lowest @id.
+
+Buffers can contain multiple #GstVideoLcevcMeta metadata items when dealing
+with multiview buffers.</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <return-value transfer-ownership="none" nullable="1">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the #GstVideoLcevcMeta with lowest id
+(usually 0) or %NULL when there is no such metadata on @buffer.</doc>
+        <type name="VideoLcevcMeta" c:type="GstVideoLcevcMeta*"/>
+      </return-value>
+      <parameters>
+        <parameter name="buffer" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">a #GstBuffer</doc>
+          <type name="Gst.Buffer" c:type="GstBuffer*"/>
+        </parameter>
+      </parameters>
+    </function>
     <function name="buffer_get_video_meta" c:identifier="gst_buffer_get_video_meta">
       <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideometa.c">Find the #GstVideoMeta on @buffer with the lowest @id.
 
@@ -19877,6 +19967,51 @@ the caps should be fixed.</doc>
           <type name="Gst.Caps" c:type="const GstCaps*"/>
         </parameter>
       </parameters>
+    </function>
+    <function name="video_lcevc_format_from_string" c:identifier="gst_video_lcevc_format_from_string" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">Convert the @format string to its #GstVideoLcevcFormat.</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the #GstVideoLcevcFormat for @format or
+GST_VIDEO_LCEVC_FORMAT_UNKNOWN when the string is not a known format.</doc>
+        <type name="VideoLcevcFormat" c:type="GstVideoLcevcFormat"/>
+      </return-value>
+      <parameters>
+        <parameter name="format" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">a format string</doc>
+          <type name="utf8" c:type="const gchar*"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="video_lcevc_format_to_string" c:identifier="gst_video_lcevc_format_to_string" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">Returns a string containing a descriptive name for the #GstVideoLcevcFormat.</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the name corresponding to @format</doc>
+        <type name="utf8" c:type="const gchar*"/>
+      </return-value>
+      <parameters>
+        <parameter name="format" transfer-ownership="none">
+          <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">a #GstVideoLcevcFormat format</doc>
+          <type name="VideoLcevcFormat" c:type="GstVideoLcevcFormat"/>
+        </parameter>
+      </parameters>
+    </function>
+    <function name="video_lcevc_meta_api_get_type" c:identifier="gst_video_lcevc_meta_api_get_type" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">Gets the #GType of the LCEVC meta API.</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the #GType of the LCEVC meta API.</doc>
+        <type name="GType" c:type="GType"/>
+      </return-value>
+    </function>
+    <function name="video_lcevc_meta_get_info" c:identifier="gst_video_lcevc_meta_get_info" moved-to="VideoLcevcMeta.get_info" version="1.28">
+      <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">Gets the #GstMetaInfo of the LCEVC meta.</doc>
+      <source-position filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.h"/>
+      <return-value transfer-ownership="none">
+        <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/gstvideolcevc.c">the #GstVideoLcevcMeta of the LCEVC meta.</doc>
+        <type name="Gst.MetaInfo" c:type="const GstMetaInfo*"/>
+      </return-value>
     </function>
     <function name="video_make_raw_caps" c:identifier="gst_video_make_raw_caps" version="1.18">
       <doc xml:space="preserve" filename="../subprojects/gst-plugins-base/gst-libs/gst/video/video-format.c">Return a generic raw video caps for formats defined in @formats.

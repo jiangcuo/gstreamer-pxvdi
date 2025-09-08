@@ -23,7 +23,7 @@
 
 #include <math.h>
 
-#include <gst/codecparsers/gstlcevcmeta.h>
+#include <gst/video/gstvideolcevc.h>
 
 #include <lcevc_eil.h>
 
@@ -569,10 +569,27 @@ on_encoded_output (void *data, EILOutput * output)
 
   /* Add LCEVC metadata to output buffer if present */
   if (output->lcevc_length > 0) {
-    GstBuffer *lcevc_data = gst_buffer_new_memdup ((gpointer) output->lcevc,
-        output->lcevc_length);
-    gst_buffer_add_lcevc_meta (frame->output_buffer, lcevc_data);
-    gst_buffer_unref (lcevc_data);
+    gsize prefix_size = 0;
+
+    /* LCEVC enhancement data in encoder should always be in Annex-B format */
+    if (output->lcevc_length >= 3 && (GST_READ_UINT24_BE (output->lcevc) == 1 ||
+            GST_READ_UINT24_LE (output->lcevc) == 1)) {
+      prefix_size = 3;
+    } else if (output->lcevc_length >= 4 &&
+        (GST_READ_UINT32_BE (output->lcevc) == 1 ||
+            GST_READ_UINT32_LE (output->lcevc) == 1)) {
+      prefix_size = 4;
+    }
+
+    if (prefix_size > 0) {
+      GstBuffer *lcevc_data = gst_buffer_new_memdup ((gpointer) output->lcevc,
+          output->lcevc_length);
+      gst_buffer_add_video_lcevc_meta (frame->output_buffer,
+          GST_VIDEO_LCEVC_FORMAT_BYTE_STREAM, prefix_size, lcevc_data);
+      gst_buffer_unref (lcevc_data);
+    } else {
+      GST_WARNING_OBJECT (eil, "Invalid LCEVC data format, ignoring");
+    }
   }
 
   /* Set Delta unit flag if this is not a key frame */

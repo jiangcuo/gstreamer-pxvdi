@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <gst/codecparsers/gstlcevcmeta.h>
+#include <gst/video/gstvideolcevc.h>
 
 #include "gstlcevcdecutils.h"
 #include "gstlcevcdec.h"
@@ -568,14 +568,14 @@ static gboolean
 send_enhancement_data (GstLcevcDec * lcevc, GstBuffer * input_buffer)
 {
   gboolean ret = FALSE;
-  GstLcevcMeta *lcevc_meta;
+  GstVideoLcevcMeta *lcevc_meta;
   GstMapInfo enhancement_info;
   uint32_t out_w, out_h;
 
   out_w = GST_VIDEO_INFO_WIDTH (&lcevc->input_state->info);
   out_h = GST_VIDEO_INFO_HEIGHT (&lcevc->input_state->info);
 
-  lcevc_meta = gst_buffer_get_lcevc_meta (input_buffer);
+  lcevc_meta = gst_buffer_get_video_lcevc_meta (input_buffer);
   if (!lcevc_meta) {
     GST_INFO_OBJECT (lcevc,
         "Input buffer %" GST_TIME_FORMAT
