@@ -564,11 +564,33 @@ receive_base_picture (GstLcevcDec * lcevc)
   return TRUE;
 }
 
+static GstBuffer *
+convert_lcevc_buffer_to_annex_b (guint32 prefix_size, GstBuffer * lcevc_buf)
+{
+  GstMapInfo src_map, dst_map;
+  GstBuffer *dst;
+
+  if (!gst_buffer_map (lcevc_buf, &src_map, GST_MAP_READ))
+    return NULL;
+
+  dst = gst_buffer_new_allocate (NULL, 4 + src_map.size - prefix_size, NULL);
+  gst_buffer_map (dst, &dst_map, GST_MAP_WRITE);
+
+  GST_WRITE_UINT32_BE (dst_map.data, 1);
+  memcpy (dst_map.data + 4, src_map.data + prefix_size,
+      src_map.size - prefix_size);
+
+  gst_buffer_unmap (dst, &dst_map);
+  gst_buffer_unmap (lcevc_buf, &src_map);
+  return dst;
+}
+
 static gboolean
 send_enhancement_data (GstLcevcDec * lcevc, GstBuffer * input_buffer)
 {
   gboolean ret = FALSE;
   GstVideoLcevcMeta *lcevc_meta;
+  GstBuffer *annexb_buf;
   GstMapInfo enhancement_info;
   uint32_t out_w, out_h;
 
@@ -584,8 +606,32 @@ send_enhancement_data (GstLcevcDec * lcevc, GstBuffer * input_buffer)
     return ensure_output_resolution (lcevc, out_w, out_h, out_w, out_h);
   }
 
-  if (!gst_buffer_map (lcevc_meta->enhancement_data, &enhancement_info,
-          GST_MAP_READ)) {
+  /* Always convert to Annex B if needed as LCEVCdec only supports that */
+  switch (lcevc_meta->format) {
+    case GST_VIDEO_LCEVC_FORMAT_BYTE_STREAM:
+      annexb_buf = gst_buffer_ref (lcevc_meta->enhancement_data);
+      break;
+    case GST_VIDEO_LCEVC_FORMAT_LVC1:
+      annexb_buf = convert_lcevc_buffer_to_annex_b (lcevc_meta->prefix_size,
+          lcevc_meta->enhancement_data);
+      if (!annexb_buf) {
+        GST_INFO_OBJECT (lcevc,
+            "Input buffer %" GST_TIME_FORMAT
+            " enhancement data failed converting to Annex-B, doing passthrough",
+            GST_TIME_ARGS (GST_BUFFER_PTS (input_buffer)));
+        return ensure_output_resolution (lcevc, out_w, out_h, out_w, out_h);
+      }
+      break;
+    case GST_VIDEO_LCEVC_FORMAT_UNKNOWN:
+    default:
+      GST_INFO_OBJECT (lcevc,
+          "Input buffer %" GST_TIME_FORMAT
+          " enhancement data has unknown format, doing passthrough",
+          GST_TIME_ARGS (GST_BUFFER_PTS (input_buffer)));
+      return ensure_output_resolution (lcevc, out_w, out_h, out_w, out_h);
+  }
+
+  if (!gst_buffer_map (annexb_buf, &enhancement_info, GST_MAP_READ)) {
     GST_INFO_OBJECT (lcevc, "Could not map input buffer %" GST_TIME_FORMAT
         " enhancement data", GST_TIME_ARGS (GST_BUFFER_PTS (input_buffer)));
     goto done;
@@ -620,7 +666,8 @@ send_enhancement_data (GstLcevcDec * lcevc, GstBuffer * input_buffer)
   ret = TRUE;
 
 done:
-  gst_buffer_unmap (lcevc_meta->enhancement_data, &enhancement_info);
+  gst_buffer_unmap (annexb_buf, &enhancement_info);
+  gst_buffer_unref (annexb_buf);
   return ret;
 }
 
