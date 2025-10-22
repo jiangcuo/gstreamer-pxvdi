@@ -209,6 +209,7 @@ struct _RTPSource {
   guint8        pt;
 
   gboolean      disable_rtcp;
+  gboolean      do_ccfb;
 };
 
 struct _RTPSourceClass {

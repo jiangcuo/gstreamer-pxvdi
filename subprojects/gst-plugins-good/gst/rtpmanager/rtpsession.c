@@ -2447,7 +2447,9 @@ rtp_session_process_rtp (RTPSession * sess, GstBuffer * buffer,
   /* let source process the packet */
   result = rtp_source_process_rtp (source, &pinfo);
   process_twcc_packet (sess, &pinfo);
-  process_ccfb_packet (sess, &pinfo);
+  if (source->do_ccfb) {
+    process_ccfb_packet (sess, &pinfo);
+  }
 
   /* source became active */
   if (source_update_active (sess, source, prevactive))

@@ -2216,6 +2216,14 @@ _add_supported_attributes_to_caps (GstWebRTCBin * webrtc,
     }
     if (!gst_structure_has_field (s, "rtcp-fb-transport-cc"))
       gst_structure_set (s, "rtcp-fb-transport-cc", G_TYPE_BOOLEAN, TRUE, NULL);
+    /* TODO: By default CCFB is disabled and TWCC enabled. To change that, the application
+     * has to modify the SDP messages by adding/removing appropriate a=rtcp-fb lines.
+     * This would be better handled by a new webrtcbin API to specify with feedback
+     * mechanisms should be offered (and optionally what their priority is).
+     *
+     * if (!gst_structure_has_field (s, "rtcp-fb-ack-ccfb"))
+     *   gst_structure_set (s, "rtcp-fb-ack-ccfb", G_TYPE_BOOLEAN, TRUE, NULL);
+     */
 
     /* FIXME: codec-specific parameters? */
   }

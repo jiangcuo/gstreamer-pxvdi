@@ -355,6 +355,7 @@ rtp_source_init (RTPSource * src)
   rtp_source_reset (src);
 
   src->pt_set = FALSE;
+  src->do_ccfb = FALSE;
 }
 
 void
@@ -1061,6 +1062,14 @@ fetch_caps_for_payload (RTPSource * src, guint8 payload)
        * deadline of the retransmission */
       if (g_strcmp0 (encoding_name, "rtx") == 0) {
         src->probation = src->curr_probation = 0;
+      }
+
+      if (gst_structure_get_boolean (s, "rtcp-fb-ack-ccfb", &src->do_ccfb)) {
+        if (src->do_ccfb) {
+          GST_DEBUG ("Enabling CCFB");
+        }
+      } else {
+        src->do_ccfb = FALSE;
       }
     }
 
