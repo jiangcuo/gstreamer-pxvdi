@@ -215,7 +215,8 @@ static void gst_vtenc_get_property (GObject * obj, guint prop_id,
 static void gst_vtenc_set_property (GObject * obj, guint prop_id,
     const GValue * value, GParamSpec * pspec);
 static void gst_vtenc_finalize (GObject * obj);
-
+static gboolean gst_vtenc_src_activate_mode (G_GNUC_UNUSED GstPad * pad,
+    GstObject * parent, GstPadMode mode, gboolean active);
 static gboolean gst_vtenc_start (GstVideoEncoder * enc);
 static gboolean gst_vtenc_stop (GstVideoEncoder * enc);
 static void gst_vtenc_output_loop (GstVTEnc * self);
@@ -251,6 +252,8 @@ static void gst_vtenc_session_configure_allow_frame_reordering (GstVTEnc * self,
     VTCompressionSessionRef session, gboolean allow_frame_reordering);
 static void gst_vtenc_session_configure_realtime (GstVTEnc * self,
     VTCompressionSessionRef session, gboolean realtime);
+static void gst_vtenc_session_configure_quality (GstVTEnc * self,
+    VTCompressionSessionRef session, gdouble quality);
 
 static GstFlowReturn gst_vtenc_encode_frame (GstVTEnc * self,
     GstVideoCodecFrame * frame);
@@ -369,9 +372,11 @@ gst_vtenc_base_init (GstVTEncClass * klass)
     arr = g_value_array_append (arr, &val);
     g_value_set_string (&val, "interleaved");
     arr = g_value_array_append (arr, &val);
-    G_GNUC_END_IGNORE_DEPRECATIONS;
     gst_structure_set_list (gst_caps_get_structure (src_caps, 0),
         "interlace-mode", arr);
+    g_value_array_free (arr);
+    g_value_unset (&val);
+    G_GNUC_END_IGNORE_DEPRECATIONS;
   }
 
   switch (codec_details->format_id) {
@@ -585,6 +590,7 @@ gst_vtenc_class_init (GstVTEncClass * klass)
 static void
 gst_vtenc_init (GstVTEnc * self)
 {
+  GstVideoEncoder *enc = GST_VIDEO_ENCODER_CAST (self);
   GstVTEncClass *klass = (GstVTEncClass *) G_OBJECT_GET_CLASS (self);
   CFStringRef keyframe_props_keys[] = { kVTEncodeFrameOptionKey_ForceKeyFrame };
   CFBooleanRef keyframe_props_values[] = { kCFBooleanTrue };
@@ -609,6 +615,8 @@ gst_vtenc_init (GstVTEnc * self)
 
   g_mutex_init (&self->encoding_mutex);
   g_cond_init (&self->encoding_cond);
+  gst_pad_set_activatemode_function (enc->srcpad,
+      GST_DEBUG_FUNCPTR (gst_vtenc_src_activate_mode));
 }
 
 static void
@@ -770,6 +778,19 @@ gst_vtenc_pause_output_loop (GstVTEnc * self)
   g_mutex_unlock (&self->queue_mutex);
 }
 
+static gboolean
+gst_vtenc_src_activate_mode (G_GNUC_UNUSED GstPad * pad,
+    GstObject * parent, GstPadMode mode, gboolean active)
+{
+  GstVTEnc *self = GST_VTENC_CAST (parent);
+  GST_LOG_OBJECT (self, "activate mode %d active %d", mode, active);
+
+  if (active == FALSE)
+    gst_vtenc_pause_output_loop (self);
+
+  return TRUE;
+}
+
 static void
 gst_vtenc_set_flushing_flag (GstVTEnc * self)
 {
@@ -842,7 +863,7 @@ gst_vtenc_start (GstVideoEncoder * enc)
   GstVTEnc *self = GST_VTENC_CAST (enc);
 
   /* DTS can be negative if b-frames are enabled */
-  gst_video_encoder_set_min_pts (enc, GST_SECOND * 60 * 60 * 1000);
+  //gst_video_encoder_set_min_pts (enc, GST_SECOND * 60 * 60 * 1000);
 
   self->is_flushing = FALSE;
   self->downstream_ret = GST_FLOW_OK;
@@ -935,6 +956,7 @@ gst_vtenc_h264_parse_profile_level_key (GstVTEnc * self, const gchar * profile,
   if (strlen (level) == 1) {
     level[1] = '_';
     level[2] = '0';
+    level[3] = 0;
   } else if (strlen (level) == 3) {
     level[1] = '_';
   }
@@ -1084,6 +1106,8 @@ gst_vtenc_set_format (GstVideoEncoder * enc, GstVideoCodecState * state)
     gst_video_codec_state_unref (self->input_state);
   }
 
+  gst_vtenc_finish (enc);
+
   GST_OBJECT_LOCK (self);
   gst_vtenc_destroy_session (self, &self->session);
   GST_OBJECT_UNLOCK (self);
@@ -1096,8 +1120,8 @@ gst_vtenc_set_format (GstVideoEncoder * enc, GstVideoCodecState * state)
 
   self->negotiate_downstream = TRUE;
 
-  session = gst_vtenc_create_session (self);
   GST_OBJECT_LOCK (self);
+  session = gst_vtenc_create_session (self);
   self->session = session;
   GST_OBJECT_UNLOCK (self);
 
@@ -1519,7 +1543,10 @@ gst_vtenc_create_session (GstVTEnc * self)
   }
 
   /* This was set in gst_vtenc_negotiate_specific_format_details() */
-  g_assert_cmpint (self->specific_format_id, !=, 0);
+  if (!self->specific_format_id) {
+    GST_ERROR_OBJECT (self, "No format id set!");
+    goto beach;
+  }
 
   if (self->profile_level) {
     if (!gst_vtenc_compute_dts_offset (self, self->video_info.fps_d,
@@ -1620,9 +1647,7 @@ gst_vtenc_create_session (GstVTEnc * self)
   gst_vtenc_session_configure_realtime (self, session, self->realtime);
   gst_vtenc_session_configure_allow_frame_reordering (self, session,
       self->allow_frame_reordering);
-  if (codec_details->format_id != GST_kCMVideoCodecType_Some_AppleProRes)
-    gst_vtenc_session_configure_property_double (self, session,
-        kVTCompressionPropertyKey_Quality, self->quality);
+  gst_vtenc_session_configure_quality (self, session, self->quality);
 
   if (self->dump_properties) {
     gst_vtenc_session_dump_properties (self, session);
@@ -1733,6 +1758,7 @@ static void
 gst_vtenc_session_configure_max_keyframe_interval (GstVTEnc * self,
     VTCompressionSessionRef session, gint interval)
 {
+  GST_INFO_OBJECT (self, "Setting MaxKeyFrameInterval to: %d", interval);
   gst_vtenc_session_configure_property_int (self, session,
       kVTCompressionPropertyKey_MaxKeyFrameInterval, interval);
 }
@@ -1741,6 +1767,8 @@ static void
 gst_vtenc_session_configure_max_keyframe_interval_duration (GstVTEnc * self,
     VTCompressionSessionRef session, gdouble duration)
 {
+  GST_INFO_OBJECT (self, "Setting MaxKeyFrameIntervalDuration to: %lf",
+      duration);
   gst_vtenc_session_configure_property_double (self, session,
       kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, duration);
 }
@@ -1825,6 +1853,8 @@ static void
 gst_vtenc_session_configure_allow_frame_reordering (GstVTEnc * self,
     VTCompressionSessionRef session, gboolean allow_frame_reordering)
 {
+  GST_INFO_OBJECT (self, "setting allow-frame-reordering %d",
+      allow_frame_reordering);
   VTSessionSetProperty (session, kVTCompressionPropertyKey_AllowFrameReordering,
       allow_frame_reordering ? kCFBooleanTrue : kCFBooleanFalse);
 }
@@ -1833,8 +1863,18 @@ static void
 gst_vtenc_session_configure_realtime (GstVTEnc * self,
     VTCompressionSessionRef session, gboolean realtime)
 {
+  GST_INFO_OBJECT (self, "setting realtime %d", realtime);
   VTSessionSetProperty (session, kVTCompressionPropertyKey_RealTime,
       realtime ? kCFBooleanTrue : kCFBooleanFalse);
+}
+
+static void
+gst_vtenc_session_configure_quality (GstVTEnc * self,
+    VTCompressionSessionRef session, gdouble quality)
+{
+  GST_INFO_OBJECT (self, "setting quality %lf", quality);
+  gst_vtenc_session_configure_property_double (self, session,
+      kVTCompressionPropertyKey_Quality, quality);
 }
 
 static OSStatus
@@ -1938,6 +1978,7 @@ static Boolean
 gst_vtenc_is_recoverable_error (OSStatus status)
 {
   return status == kVTVideoEncoderMalfunctionErr
+      || status == kVTInvalidSessionErr
       || status == kVTVideoEncoderNotAvailableNowErr;
 }
 
@@ -1971,12 +2012,9 @@ gst_vtenc_restart_session (GstVTEnc * self)
   /* We need to push out all frames still inside the encoder,
    * otherwise destroy_session() will wait for all callbacks to fire
    * and very likely deadlock due to the object lock being taken */
-  if (!gst_vtenc_push_all_pending_frames (self)) {
-    GST_DEBUG_OBJECT (self, "Will retry session restart on next frame encode");
-    return;
+  if (gst_vtenc_push_all_pending_frames (self)) {
+    GST_DEBUG_OBJECT (self, "All frames out, restarting encoder session");
   }
-
-  GST_DEBUG_OBJECT (self, "All frames out, restarting encoder session");
 
   GST_OBJECT_LOCK (self);
   gst_vtenc_destroy_session (self, &self->session);
@@ -2265,7 +2303,6 @@ gst_vtenc_encode_frame (GstVTEnc * self, GstVideoCodecFrame * frame)
   vt_status = VTCompressionSessionEncodeFrame (self->session,
       pbuf, ts, duration, frame_props,
       GINT_TO_POINTER (frame->system_frame_number), NULL);
-  GST_VIDEO_ENCODER_STREAM_LOCK (self);
 
   if (gst_vtenc_is_recoverable_error (vt_status)) {
     GST_ELEMENT_WARNING (self, LIBRARY, ENCODE, (NULL),
@@ -2278,6 +2315,22 @@ gst_vtenc_encode_frame (GstVTEnc * self, GstVideoCodecFrame * frame)
         ("Failed to encode frame %d: %d", frame->system_frame_number,
             (int) vt_status));
   }
+
+  if (vt_status != kVTInvalidSessionErr) {
+    vt_status =
+        VTCompressionSessionCompleteFrames (self->session,
+        kCMTimePositiveInfinity);
+    GST_DEBUG_OBJECT (self, "VTCompressionSessionCompleteFrames ended");
+    if (vt_status != noErr) {
+      GST_WARNING_OBJECT (self,
+          "VTCompressionSessionCompleteFrames returned %d", (int) vt_status);
+    }
+  } else {
+    GST_WARNING_OBJECT (self, "VTCompressionSessionEncodeFrame returned "
+        "kVTInvalidSessionErr, ignoring VTCompressionSessionCompleteFrames");
+  }
+
+  GST_VIDEO_ENCODER_STREAM_LOCK (self);
 
   gst_video_codec_frame_unref (frame);
   CVPixelBufferRelease (pbuf);
@@ -2359,8 +2412,10 @@ gst_vtenc_enqueue_buffer (void *outputCallbackRefCon,
   if (sampleBuffer == NULL)
     goto drop;
 
-  if (gst_vtenc_buffer_is_keyframe (self, sampleBuffer))
+  if (gst_vtenc_buffer_is_keyframe (self, sampleBuffer)) {
+    GST_INFO_OBJECT (self, "Encoder produced keyframe");
     GST_VIDEO_CODEC_FRAME_SET_SYNC_POINT (frame);
+  }
 
   /* We are dealing with block buffers here, so we don't need
    * to enable the use of the video meta API on the core media buffer */
@@ -2437,7 +2492,8 @@ gst_vtenc_output_loop (GstVTEnc * self)
 
     gst_vtenc_update_latency (self);
 
-    GST_LOG_OBJECT (self, "finishing frame %d", outframe->system_frame_number);
+    GST_LOG_OBJECT (self, "finishing frame %d with buf: %" GST_PTR_FORMAT,
+        outframe->system_frame_number, outframe->output_buffer);
     GST_VIDEO_ENCODER_STREAM_UNLOCK (self);
     /* releases frame, even if it has no output buffer (i.e. failed to encode) */
     ret =
