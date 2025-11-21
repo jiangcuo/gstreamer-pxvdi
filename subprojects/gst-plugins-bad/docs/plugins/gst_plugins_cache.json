@@ -242112,7 +242112,7 @@
                         "construct-only": false,
                         "controllable": false,
                         "default": "0",
-                        "max": "10000000000",
+                        "max": "18446744073709551615",
                         "min": "0",
                         "mutable": "null",
                         "readable": true,
