@@ -106,7 +106,7 @@ def setup_tests(test_manager, options):
     # This step will register default data for the test manager:
     # - scenarios such as `play_15s`, `reverse_playback` etc.
     # - encoding formats such as "mp4,h264,mp3" etc.
-    # - blacklist such as dash.media_check.*
+    # - skiplist such as dash.media_check.*
     # - test generators:
     #   - GstValidatePlaybinTestsGenerator
     #   - GstValidateMediaCheckTestsGenerator
@@ -132,8 +132,8 @@ def setup_tests(test_manager, options):
     # GstValidateTranscodingTestsGenerator needs at least one MediaFormatCombination
     test_manager.add_generators([GstValidateTranscodingTestsGenerator(test_manager)])
 
-    # list of combo to blacklist tests. Here it blacklists all tests with playback.seek_backward
-    test_manager.set_default_blacklist([
+    # list of combo to skiplist tests. Here it skiplists all tests with playback.seek_backward
+    test_manager.set_default_skiplist([
             ("custom_testsuite.file.playback.seek_backward.*",
              "Not supported by this testsuite."),])
 
