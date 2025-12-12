@@ -18,25 +18,25 @@
  */
 
 /**
- * SECTION:element-h264ccinserter
- * @title: h264ccinserter
+ * SECTION:element-h265ccinserter
+ * @title: h265ccinserter
  *
  * Extracts closed caption metas from buffer and inserts them as SEI messages.
  *
  * For a more generic element that also supports unregistered SEI messages,
- * see #h264seiinserter.
+ * see #h265seiinserter.
  *
  * ## Example launch line
  * ```
- * gst-launch-1.0.exe filesrc location=video.mp4 ! parsebin name=p ! h264parse ! \
+ * gst-launch-1.0.exe filesrc location=video.mp4 ! parsebin name=p ! h265parse ! \
  *   queue ! cccombiner name=c ! \
- *   h264ccinserter remove-caption-meta=true caption-meta-order=display ! \
- *   h264parse ! avdec_h264 ! videoconvert ! cea608overlay ! queue ! autovideosink \
+ *   h265ccinserter remove-caption-meta=true caption-meta-order=display ! \
+ *   h265parse ! avdec_h265 ! videoconvert ! cea608overlay ! queue ! autovideosink \
  *   filesrc location=caption.mcc ! mccparse ! ccconverter ! \
  *   closedcaption/x-cea-708,format=(string)cc_data ! queue ! c.caption
  * ```
  *
- * Above pipeline inserts closed caption data to already encoded H.264 stream
+ * Above pipeline inserts closed caption data to already encoded H.265 stream
  * and renders. Because mccparse outputs caption data in display order,
  * "caption-meta-order=display" property is required in this example.
  *
@@ -44,26 +44,12 @@
  */
 
 /**
- * SECTION:element-h264seiinserter
- * @title: h264seiinserter
+ * SECTION:element-h265seiinserter
+ * @title: h265seiinserter
  *
  * Extracts SEI-related metas from buffer and inserts SEI messages.
  * Supports closed caption (GstVideoCaptionMeta) and unregistered user data
  * (GstVideoSEIUserDataUnregisteredMeta) SEI messages.
- *
- * ## Example launch line
- * ```
- * gst-launch-1.0.exe filesrc location=video.mp4 ! parsebin name=p ! h264parse ! \
- *   queue ! cccombiner name=c ! \
- *   h264seiinserter remove-caption-meta=true caption-meta-order=display ! \
- *   h264parse ! avdec_h264 ! videoconvert ! cea608overlay ! queue ! autovideosink \
- *   filesrc location=caption.mcc ! mccparse ! ccconverter ! \
- *   closedcaption/x-cea-708,format=(string)cc_data ! queue ! c.caption
- * ```
- *
- * Above pipeline inserts closed caption data to already encoded H.264 stream
- * and renders. Because mccparse outputs caption data in display order,
- * "caption-meta-order=display" property is required in this example.
  *
  * Since: 1.30
  */
@@ -72,92 +58,93 @@
 #include "config.h"
 #endif
 
-#include "gsth264ccinserter.h"
-#include <gst/codecparsers/gsth264parser.h>
+#include "gsth265seiinserter.h"
+#include <gst/codecparsers/gsth265parser.h>
 #include <gst/video/video-sei.h>
 #include <string.h>
 
-GST_DEBUG_CATEGORY_STATIC (gst_h264_cc_inserter_debug);
-#define GST_CAT_DEFAULT gst_h264_cc_inserter_debug
+GST_DEBUG_CATEGORY_STATIC (gst_h265_cc_inserter_debug);
+#define GST_CAT_DEFAULT gst_h265_cc_inserter_debug
 
 static GstStaticPadTemplate sinktemplate = GST_STATIC_PAD_TEMPLATE ("sink",
     GST_PAD_SINK,
     GST_PAD_ALWAYS,
-    GST_STATIC_CAPS ("video/x-h264, alignment=(string) au"));
+    GST_STATIC_CAPS ("video/x-h265, alignment=(string) au"));
 
 static GstStaticPadTemplate srctemplate = GST_STATIC_PAD_TEMPLATE ("src",
     GST_PAD_SRC,
     GST_PAD_ALWAYS,
-    GST_STATIC_CAPS ("video/x-h264, alignment=(string) au"));
+    GST_STATIC_CAPS ("video/x-h265, alignment=(string) au"));
 
-static void gst_h264_cc_inserter_finalize (GObject * object);
+static void gst_h265_cc_inserter_finalize (GObject * object);
 
-static gboolean gst_h264_cc_inserter_start (GstCodecCCInserter * inserter,
-    GstCodecCCInsertMetaOrder meta_order);
-static gboolean gst_h264_cc_inserter_stop (GstCodecCCInserter * inserter);
-static gboolean gst_h264_cc_inserter_set_caps (GstCodecCCInserter * inserter,
+static gboolean gst_h265_cc_inserter_start (GstCodecSEIInserter * inserter,
+    GstCodecSEIInsertMetaOrder meta_order);
+static gboolean gst_h265_cc_inserter_stop (GstCodecSEIInserter * inserter);
+static gboolean gst_h265_cc_inserter_set_caps (GstCodecSEIInserter * inserter,
     GstCaps * caps, GstClockTime * latency);
 static guint
-gst_h264_cc_inserter_get_num_buffered (GstCodecCCInserter * inserter);
-static gboolean gst_h264_cc_inserter_push (GstCodecCCInserter * inserter,
+gst_h265_cc_inserter_get_num_buffered (GstCodecSEIInserter * inserter);
+static gboolean gst_h265_cc_inserter_push (GstCodecSEIInserter * inserter,
     GstVideoCodecFrame * frame, GstClockTime * latency);
-static GstVideoCodecFrame *gst_h264_cc_inserter_pop (GstCodecCCInserter *
+static GstVideoCodecFrame *gst_h265_cc_inserter_pop (GstCodecSEIInserter *
     inserter);
-static void gst_h264_cc_inserter_drain (GstCodecCCInserter * inserter);
-static GstBuffer *gst_h264_cc_inserter_insert_sei (GstCodecCCInserter *
+static void gst_h265_cc_inserter_drain (GstCodecSEIInserter * inserter);
+static GstBuffer *gst_h265_cc_inserter_insert_sei (GstCodecSEIInserter *
     inserter, GstBuffer * buffer, GPtrArray * cc_metas,
     GPtrArray * sei_unregistered_metas);
 
-#define gst_h264_cc_inserter_parent_class parent_class
-G_DEFINE_TYPE (GstH264CCInserter,
-    gst_h264_cc_inserter, GST_TYPE_CODEC_CC_INSERTER);
-GST_ELEMENT_REGISTER_DEFINE (h264ccinserter, "h264ccinserter",
-    GST_RANK_NONE, GST_TYPE_H264_CC_INSERTER);
+#define gst_h265_cc_inserter_parent_class parent_class
+G_DEFINE_TYPE (GstH265CCInserter,
+    gst_h265_cc_inserter, GST_TYPE_CODEC_SEI_INSERTER);
+GST_ELEMENT_REGISTER_DEFINE (h265ccinserter, "h265ccinserter",
+    GST_RANK_NONE, GST_TYPE_H265_CC_INSERTER);
 
 static void
-gst_h264_cc_inserter_class_init (GstH264CCInserterClass * klass)
+gst_h265_cc_inserter_class_init (GstH265CCInserterClass * klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
   GstElementClass *element_class = GST_ELEMENT_CLASS (klass);
-  GstCodecCCInserterClass *inserter_class = GST_CODEC_CC_INSERTER_CLASS (klass);
+  GstCodecSEIInserterClass *inserter_class =
+      GST_CODEC_SEI_INSERTER_CLASS (klass);
 
-  object_class->finalize = gst_h264_cc_inserter_finalize;
+  object_class->finalize = gst_h265_cc_inserter_finalize;
 
   gst_element_class_add_static_pad_template (element_class, &sinktemplate);
   gst_element_class_add_static_pad_template (element_class, &srctemplate);
 
   gst_element_class_set_static_metadata (element_class,
-      "H.264 Closed Caption Inserter",
+      "H.265 Closed Caption Inserter",
       "Codec/Video/Filter",
-      "Insert closed caption SEI messages into H.264 streams",
+      "Insert closed caption SEI messages into H.265 streams",
       "Seungha Yang <seungha@centricular.com>");
 
-  inserter_class->start = GST_DEBUG_FUNCPTR (gst_h264_cc_inserter_start);
-  inserter_class->stop = GST_DEBUG_FUNCPTR (gst_h264_cc_inserter_stop);
-  inserter_class->set_caps = GST_DEBUG_FUNCPTR (gst_h264_cc_inserter_set_caps);
+  inserter_class->start = GST_DEBUG_FUNCPTR (gst_h265_cc_inserter_start);
+  inserter_class->stop = GST_DEBUG_FUNCPTR (gst_h265_cc_inserter_stop);
+  inserter_class->set_caps = GST_DEBUG_FUNCPTR (gst_h265_cc_inserter_set_caps);
   inserter_class->get_num_buffered =
-      GST_DEBUG_FUNCPTR (gst_h264_cc_inserter_get_num_buffered);
-  inserter_class->push = GST_DEBUG_FUNCPTR (gst_h264_cc_inserter_push);
-  inserter_class->pop = GST_DEBUG_FUNCPTR (gst_h264_cc_inserter_pop);
-  inserter_class->drain = GST_DEBUG_FUNCPTR (gst_h264_cc_inserter_drain);
+      GST_DEBUG_FUNCPTR (gst_h265_cc_inserter_get_num_buffered);
+  inserter_class->push = GST_DEBUG_FUNCPTR (gst_h265_cc_inserter_push);
+  inserter_class->pop = GST_DEBUG_FUNCPTR (gst_h265_cc_inserter_pop);
+  inserter_class->drain = GST_DEBUG_FUNCPTR (gst_h265_cc_inserter_drain);
   inserter_class->insert_sei =
-      GST_DEBUG_FUNCPTR (gst_h264_cc_inserter_insert_sei);
+      GST_DEBUG_FUNCPTR (gst_h265_cc_inserter_insert_sei);
 
-  GST_DEBUG_CATEGORY_INIT (gst_h264_cc_inserter_debug, "h264ccinserter", 0,
-      "h264ccinserter");
+  GST_DEBUG_CATEGORY_INIT (gst_h265_cc_inserter_debug, "h265ccinserter", 0,
+      "h265ccinserter");
 }
 
 static void
-gst_h264_cc_inserter_init (GstH264CCInserter * self)
+gst_h265_cc_inserter_init (GstH265CCInserter * self)
 {
-  self->sei_array = g_array_new (FALSE, FALSE, sizeof (GstH264SEIMessage));
-  g_array_set_clear_func (self->sei_array, (GDestroyNotify) gst_h264_sei_clear);
+  self->sei_array = g_array_new (FALSE, FALSE, sizeof (GstH265SEIMessage));
+  g_array_set_clear_func (self->sei_array, (GDestroyNotify) gst_h265_sei_free);
 }
 
 static void
-gst_h264_cc_inserter_finalize (GObject * object)
+gst_h265_cc_inserter_finalize (GObject * object)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (object);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (object);
 
   g_array_unref (self->sei_array);
 
@@ -165,23 +152,23 @@ gst_h264_cc_inserter_finalize (GObject * object)
 }
 
 static gboolean
-gst_h264_cc_inserter_start (GstCodecCCInserter * inserter,
-    GstCodecCCInsertMetaOrder meta_order)
+gst_h265_cc_inserter_start (GstCodecSEIInserter * inserter,
+    GstCodecSEIInsertMetaOrder meta_order)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (inserter);
   gboolean need_reorder = FALSE;
-  if (meta_order == GST_CODEC_CC_INSERT_META_ORDER_DISPLAY)
+  if (meta_order == GST_CODEC_SEI_INSERT_META_ORDER_DISPLAY)
     need_reorder = TRUE;
 
-  self->reorder = gst_h264_reorder_new (need_reorder);
+  self->reorder = gst_h265_reorder_new (need_reorder);
 
   return TRUE;
 }
 
 static gboolean
-gst_h264_cc_inserter_stop (GstCodecCCInserter * inserter)
+gst_h265_cc_inserter_stop (GstCodecSEIInserter * inserter)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (inserter);
 
   gst_clear_object (&self->reorder);
 
@@ -189,53 +176,53 @@ gst_h264_cc_inserter_stop (GstCodecCCInserter * inserter)
 }
 
 static gboolean
-gst_h264_cc_inserter_set_caps (GstCodecCCInserter * inserter, GstCaps * caps,
+gst_h265_cc_inserter_set_caps (GstCodecSEIInserter * inserter, GstCaps * caps,
     GstClockTime * latency)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (inserter);
 
-  return gst_h264_reorder_set_caps (self->reorder, caps, latency);
+  return gst_h265_reorder_set_caps (self->reorder, caps, latency);
 }
 
 static gboolean
-gst_h264_cc_inserter_push (GstCodecCCInserter * inserter,
+gst_h265_cc_inserter_push (GstCodecSEIInserter * inserter,
     GstVideoCodecFrame * frame, GstClockTime * latency)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (inserter);
 
-  return gst_h264_reorder_push (self->reorder, frame, latency);
+  return gst_h265_reorder_push (self->reorder, frame, latency);
 }
 
 static GstVideoCodecFrame *
-gst_h264_cc_inserter_pop (GstCodecCCInserter * inserter)
+gst_h265_cc_inserter_pop (GstCodecSEIInserter * inserter)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (inserter);
 
-  return gst_h264_reorder_pop (self->reorder);
+  return gst_h265_reorder_pop (self->reorder);
 }
 
 static void
-gst_h264_cc_inserter_drain (GstCodecCCInserter * inserter)
+gst_h265_cc_inserter_drain (GstCodecSEIInserter * inserter)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (inserter);
 
-  gst_h264_reorder_drain (self->reorder);
+  gst_h265_reorder_drain (self->reorder);
 }
 
 static guint
-gst_h264_cc_inserter_get_num_buffered (GstCodecCCInserter * inserter)
+gst_h265_cc_inserter_get_num_buffered (GstCodecSEIInserter * inserter)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (inserter);
 
-  return gst_h264_reorder_get_num_buffered (self->reorder);
+  return gst_h265_reorder_get_num_buffered (self->reorder);
 }
 
 static GstBuffer *
-gst_h264_cc_inserter_insert_sei (GstCodecCCInserter * inserter,
+gst_h265_cc_inserter_insert_sei (GstCodecSEIInserter * inserter,
     GstBuffer * buffer, GPtrArray * cc_metas,
     GPtrArray * sei_unregistered_metas)
 {
-  GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
+  GstH265CCInserter *self = GST_H265_CC_INSERTER (inserter);
   guint i;
   GstBuffer *new_buf;
 
@@ -244,15 +231,15 @@ gst_h264_cc_inserter_insert_sei (GstCodecCCInserter * inserter,
   /* Process closed caption metas */
   for (i = 0; i < cc_metas->len; i++) {
     GstVideoCaptionMeta *meta = g_ptr_array_index (cc_metas, i);
-    GstH264SEIMessage sei;
-    GstH264RegisteredUserData *rud;
+    GstH265SEIMessage sei;
+    GstH265RegisteredUserData *rud;
     guint8 *data;
 
     if (meta->caption_type != GST_VIDEO_CAPTION_TYPE_CEA708_RAW)
       continue;
 
-    memset (&sei, 0, sizeof (GstH264SEIMessage));
-    sei.payloadType = GST_H264_SEI_REGISTERED_USER_DATA;
+    memset (&sei, 0, sizeof (GstH265SEIMessage));
+    sei.payloadType = GST_H265_SEI_REGISTERED_USER_DATA;
     rud = &sei.payload.registered_user_data;
 
     rud->country_code = 181;
@@ -287,12 +274,12 @@ gst_h264_cc_inserter_insert_sei (GstCodecCCInserter * inserter,
   for (i = 0; i < sei_unregistered_metas->len; i++) {
     GstVideoSEIUserDataUnregisteredMeta *meta =
         g_ptr_array_index (sei_unregistered_metas, i);
-    GstH264SEIMessage sei;
-    GstH264UserDataUnregistered *udu;
+    GstH265SEIMessage sei;
+    GstH265UserDataUnregistered *udu;
     guint8 *data;
 
-    memset (&sei, 0, sizeof (GstH264SEIMessage));
-    sei.payloadType = GST_H264_SEI_USER_DATA_UNREGISTERED;
+    memset (&sei, 0, sizeof (GstH265SEIMessage));
+    sei.payloadType = GST_H265_SEI_USER_DATA_UNREGISTERED;
     udu = &sei.payload.user_data_unregistered;
 
     memcpy (udu->uuid, meta->uuid, 16);
@@ -308,7 +295,7 @@ gst_h264_cc_inserter_insert_sei (GstCodecCCInserter * inserter,
   if (self->sei_array->len == 0)
     return buffer;
 
-  new_buf = gst_h264_reorder_insert_sei (self->reorder,
+  new_buf = gst_h265_reorder_insert_sei (self->reorder,
       buffer, self->sei_array);
 
   g_array_set_size (self->sei_array, 0);
@@ -322,8 +309,7 @@ gst_h264_cc_inserter_insert_sei (GstCodecCCInserter * inserter,
   return new_buf;
 }
 
-/* H264 SEI Inserter - subclass that adds sei-types property */
-
+/* H265 SEI Inserter - subclass that adds sei-types property */
 enum
 {
   PROP_0,
@@ -331,24 +317,30 @@ enum
   PROP_REMOVE_SEI_UNREGISTERED_META,
 };
 
-#define gst_h264_sei_inserter_parent_class sei_inserter_parent_class
-G_DEFINE_TYPE (GstH264SEIInserter,
-    gst_h264_sei_inserter, GST_TYPE_H264_CC_INSERTER);
-GST_ELEMENT_REGISTER_DEFINE (h264seiinserter, "h264seiinserter",
-    GST_RANK_NONE, GST_TYPE_H264_SEI_INSERTER);
+static void gst_h265_sei_inserter_set_property (GObject * object, guint prop_id,
+    const GValue * value, GParamSpec * pspec);
+static void gst_h265_sei_inserter_get_property (GObject * object, guint prop_id,
+    GValue * value, GParamSpec * pspec);
+
+#define gst_h265_sei_inserter_parent_class sei_inserter_parent_class
+G_DEFINE_TYPE (GstH265SEIInserter,
+    gst_h265_sei_inserter, GST_TYPE_H265_CC_INSERTER);
+GST_ELEMENT_REGISTER_DEFINE (h265seiinserter, "h265seiinserter",
+    GST_RANK_NONE, GST_TYPE_H265_SEI_INSERTER);
 
 static void
-gst_h264_sei_inserter_set_property (GObject * object, guint prop_id,
+gst_h265_sei_inserter_set_property (GObject * object, guint prop_id,
     const GValue * value, GParamSpec * pspec)
 {
-  GstCodecCCInserter *inserter = GST_CODEC_CC_INSERTER (object);
+  GstCodecSEIInserter *inserter = GST_CODEC_SEI_INSERTER (object);
 
   switch (prop_id) {
     case PROP_SEI_TYPES:
-      gst_codec_cc_inserter_set_sei_types (inserter, g_value_get_flags (value));
+      gst_codec_sei_inserter_set_sei_types (inserter,
+          g_value_get_flags (value));
       break;
     case PROP_REMOVE_SEI_UNREGISTERED_META:
-      gst_codec_cc_inserter_set_remove_sei_unregistered_meta (inserter,
+      gst_codec_sei_inserter_set_remove_sei_unregistered_meta (inserter,
           g_value_get_boolean (value));
       break;
     default:
@@ -359,18 +351,19 @@ gst_h264_sei_inserter_set_property (GObject * object, guint prop_id,
 }
 
 static void
-gst_h264_sei_inserter_get_property (GObject * object, guint prop_id,
+gst_h265_sei_inserter_get_property (GObject * object, guint prop_id,
     GValue * value, GParamSpec * pspec)
 {
-  GstCodecCCInserter *inserter = GST_CODEC_CC_INSERTER (object);
+  GstCodecSEIInserter *inserter = GST_CODEC_SEI_INSERTER (object);
 
   switch (prop_id) {
     case PROP_SEI_TYPES:
-      g_value_set_flags (value, gst_codec_cc_inserter_get_sei_types (inserter));
+      g_value_set_flags (value,
+          gst_codec_sei_inserter_get_sei_types (inserter));
       break;
     case PROP_REMOVE_SEI_UNREGISTERED_META:
       g_value_set_boolean (value,
-          gst_codec_cc_inserter_get_remove_sei_unregistered_meta (inserter));
+          gst_codec_sei_inserter_get_remove_sei_unregistered_meta (inserter));
       break;
     default:
       G_OBJECT_CLASS (sei_inserter_parent_class)->get_property (object, prop_id,
@@ -380,21 +373,21 @@ gst_h264_sei_inserter_get_property (GObject * object, guint prop_id,
 }
 
 static void
-gst_h264_sei_inserter_class_init (GstH264SEIInserterClass * klass)
+gst_h265_sei_inserter_class_init (GstH265SEIInserterClass * klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
   GstElementClass *element_class = GST_ELEMENT_CLASS (klass);
 
-  object_class->set_property = gst_h264_sei_inserter_set_property;
-  object_class->get_property = gst_h264_sei_inserter_get_property;
+  object_class->set_property = gst_h265_sei_inserter_set_property;
+  object_class->get_property = gst_h265_sei_inserter_get_property;
 
   gst_element_class_set_static_metadata (element_class,
-      "H.264 SEI Inserter",
-      "Codec/Video/Filter", "Insert SEI messages into H.264 streams",
+      "H.265 SEI Inserter",
+      "Codec/Video/Filter", "Insert SEI messages into H.265 streams",
       "Seungha Yang <seungha@centricular.com>");
 
   /**
-   * GstH264SEIInserter:sei-types:
+   * GstH265SEIInserter:sei-types:
    *
    * Which SEI message types to insert.
    *
@@ -408,7 +401,7 @@ gst_h264_sei_inserter_class_init (GstH264SEIInserterClass * klass)
           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
   /**
-   * GstH264SEIInserter:remove-sei-unregistered-meta:
+   * GstH265SEIInserter:remove-sei-unregistered-meta:
    *
    * Remove GstVideoSEIUserDataUnregisteredMeta from outgoing video buffers.
    *
@@ -423,9 +416,9 @@ gst_h264_sei_inserter_class_init (GstH264SEIInserterClass * klass)
 }
 
 static void
-gst_h264_sei_inserter_init (GstH264SEIInserter * self)
+gst_h265_sei_inserter_init (GstH265SEIInserter * self)
 {
   /* Set sei_types to ALL for SEI inserter (base class defaults to CC-only) */
-  gst_codec_cc_inserter_set_sei_types (GST_CODEC_CC_INSERTER (self),
+  gst_codec_sei_inserter_set_sei_types (GST_CODEC_SEI_INSERTER (self),
       GST_CODEC_SEI_INSERT_ALL);
 }

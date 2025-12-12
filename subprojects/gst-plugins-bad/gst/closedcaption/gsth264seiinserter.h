@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "gstcodecccinserter.h"
+#include "gstcodecseiinserter.h"
 #include "gsth264reorder.h"
 
 G_BEGIN_DECLS
@@ -36,7 +36,7 @@ typedef struct _GstH264CCInserterClass GstH264CCInserterClass;
 
 struct _GstH264CCInserter
 {
-  GstCodecCCInserter parent;
+  GstCodecSEIInserter parent;
 
   GstH264Reorder *reorder;
   GArray *sei_array;
@@ -44,7 +44,7 @@ struct _GstH264CCInserter
 
 struct _GstH264CCInserterClass
 {
-  GstCodecCCInserterClass parent_class;
+  GstCodecSEIInserterClass parent_class;
 };
 
 GType gst_h264_cc_inserter_get_type (void);
