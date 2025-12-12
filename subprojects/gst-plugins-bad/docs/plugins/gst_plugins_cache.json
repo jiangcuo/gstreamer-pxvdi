@@ -9052,7 +9052,7 @@
                 "description": "Insert closed caption SEI messages into H.264 streams",
                 "hierarchy": [
                     "GstH264CCInserter",
-                    "GstCodecCCInserter",
+                    "GstCodecSEIInserter",
                     "GstElement",
                     "GstObject",
                     "GInitiallyUnowned",
@@ -9079,7 +9079,7 @@
                 "hierarchy": [
                     "GstH264SEIInserter",
                     "GstH264CCInserter",
-                    "GstCodecCCInserter",
+                    "GstCodecSEIInserter",
                     "GstElement",
                     "GstObject",
                     "GInitiallyUnowned",
@@ -9158,7 +9158,7 @@
                 "description": "Insert closed caption SEI messages into H.265 streams",
                 "hierarchy": [
                     "GstH265CCInserter",
-                    "GstCodecCCInserter",
+                    "GstCodecSEIInserter",
                     "GstElement",
                     "GstObject",
                     "GInitiallyUnowned",
@@ -9185,7 +9185,7 @@
                 "hierarchy": [
                     "GstH265SEIInserter",
                     "GstH265CCInserter",
-                    "GstCodecCCInserter",
+                    "GstCodecSEIInserter",
                     "GstElement",
                     "GstObject",
                     "GInitiallyUnowned",
@@ -9417,7 +9417,7 @@
                     }
                 ]
             },
-            "GstCodecCCInsertMetaOrder": {
+            "GstCodecSEIInsertMetaOrder": {
                 "kind": "enum",
                 "values": [
                     {
@@ -9432,9 +9432,24 @@
                     }
                 ]
             },
-            "GstCodecCCInserter": {
+            "GstCodecSEIInsertType": {
+                "kind": "flags",
+                "values": [
+                    {
+                        "desc": "Closed caption",
+                        "name": "cc",
+                        "value": "0x00000001"
+                    },
+                    {
+                        "desc": "Unregistered user data",
+                        "name": "unregistered",
+                        "value": "0x00000002"
+                    }
+                ]
+            },
+            "GstCodecSEIInserter": {
                 "hierarchy": [
-                    "GstCodecCCInserter",
+                    "GstCodecSEIInserter",
                     "GstElement",
                     "GstObject",
                     "GInitiallyUnowned",
@@ -9451,7 +9466,7 @@
                         "default": "decode (0)",
                         "mutable": "ready",
                         "readable": true,
-                        "type": "GstCodecCCInsertMetaOrder",
+                        "type": "GstCodecSEIInsertMetaOrder",
                         "writable": true
                     },
                     "remove-caption-meta": {
@@ -9467,21 +9482,6 @@
                         "writable": true
                     }
                 }
-            },
-            "GstCodecSEIInsertType": {
-                "kind": "flags",
-                "values": [
-                    {
-                        "desc": "Closed caption",
-                        "name": "cc",
-                        "value": "0x00000001"
-                    },
-                    {
-                        "desc": "Unregistered user data",
-                        "name": "unregistered",
-                        "value": "0x00000002"
-                    }
-                ]
             },
             "GstLine21DecoderMode": {
                 "kind": "enum",

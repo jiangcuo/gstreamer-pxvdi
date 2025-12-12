@@ -21,31 +21,31 @@
 #include "config.h"
 #endif
 
-#include "gstcodecccinserter.h"
+#include "gstcodecseiinserter.h"
 #include <gst/video/video-sei.h>
 #include <string.h>
 
-GST_DEBUG_CATEGORY_STATIC (gst_codec_cc_inserter_debug);
-#define GST_CAT_DEFAULT gst_codec_cc_inserter_debug
+GST_DEBUG_CATEGORY_STATIC (gst_codec_sei_inserter_debug);
+#define GST_CAT_DEFAULT gst_codec_sei_inserter_debug
 
 /**
- * GstCodecCCInsertMetaOrder:
+ * GstCodecSEIInsertMetaOrder:
  *
  * Since: 1.26
  */
-#define GST_TYPE_CODEC_CC_INSERT_META_ORDER (gst_codec_cc_insert_meta_order_mode_get_type())
+#define GST_TYPE_CODEC_SEI_INSERT_META_ORDER (gst_codec_sei_insert_meta_order_mode_get_type())
 static GType
-gst_codec_cc_insert_meta_order_mode_get_type (void)
+gst_codec_sei_insert_meta_order_mode_get_type (void)
 {
   static GType type = 0;
   static const GEnumValue order_types[] = {
-    {GST_CODEC_CC_INSERT_META_ORDER_DECODE, "Decode", "decode"},
-    {GST_CODEC_CC_INSERT_META_ORDER_DISPLAY, "Display", "display"},
+    {GST_CODEC_SEI_INSERT_META_ORDER_DECODE, "Decode", "decode"},
+    {GST_CODEC_SEI_INSERT_META_ORDER_DISPLAY, "Display", "display"},
     {0, NULL, NULL},
   };
 
   if (g_once_init_enter ((gsize *) & type)) {
-    GType tmp = g_enum_register_static ("GstCodecCCInsertMetaOrder",
+    GType tmp = g_enum_register_static ("GstCodecSEIInsertMetaOrder",
         order_types);
     g_once_init_leave ((gsize *) & type, tmp);
   }
@@ -88,14 +88,14 @@ enum
   PROP_REMOVE_SEI_UNREGISTERED_META,
 };
 
-#define DEFAULT_CAPTION_META_ORDER GST_CODEC_CC_INSERT_META_ORDER_DECODE
+#define DEFAULT_CAPTION_META_ORDER GST_CODEC_SEI_INSERT_META_ORDER_DECODE
 #define DEFAULT_REMOVE_CAPTION_META FALSE
 /* Default to CC-only for base class (ccinserter behavior).
  * SEIInserter subclasses override this to GST_CODEC_SEI_INSERT_ALL */
 #define DEFAULT_SEI_TYPES GST_CODEC_SEI_INSERT_CC
 #define DEFAULT_REMOVE_SEI_UNREGISTERED_META FALSE
 
-struct _GstCodecCCInserterPrivate
+struct _GstCodecSEIInserterPrivate
 {
   GMutex lock;
 
@@ -104,41 +104,42 @@ struct _GstCodecCCInserterPrivate
   GPtrArray *sei_unregistered_metas;
   GstClockTime latency;
 
-  GstCodecCCInsertMetaOrder meta_order;
+  GstCodecSEIInsertMetaOrder meta_order;
   gboolean remove_meta;
   GstCodecSEIInsertType sei_types;
   gboolean remove_sei_unregistered_meta;
 };
 
-static void gst_codec_cc_inserter_class_init (GstCodecCCInserterClass * klass);
-static void gst_codec_cc_inserter_init (GstCodecCCInserter * self,
-    GstCodecCCInserterClass * klass);
-static void gst_codec_cc_inserter_finalize (GObject * object);
-static void gst_codec_cc_inserter_set_property (GObject * object, guint prop_id,
-    const GValue * value, GParamSpec * pspec);
-static void gst_codec_cc_inserter_get_property (GObject * object, guint prop_id,
-    GValue * value, GParamSpec * pspec);
+static void gst_codec_sei_inserter_class_init (GstCodecSEIInserterClass *
+    klass);
+static void gst_codec_sei_inserter_init (GstCodecSEIInserter * self,
+    GstCodecSEIInserterClass * klass);
+static void gst_codec_sei_inserter_finalize (GObject * object);
+static void gst_codec_sei_inserter_set_property (GObject * object,
+    guint prop_id, const GValue * value, GParamSpec * pspec);
+static void gst_codec_sei_inserter_get_property (GObject * object,
+    guint prop_id, GValue * value, GParamSpec * pspec);
 
-static GstFlowReturn gst_codec_cc_inserter_chain (GstPad * pad,
+static GstFlowReturn gst_codec_sei_inserter_chain (GstPad * pad,
     GstObject * parent, GstBuffer * buffer);
-static gboolean gst_codec_cc_inserter_sink_event (GstPad * pad,
+static gboolean gst_codec_sei_inserter_sink_event (GstPad * pad,
     GstObject * parent, GstEvent * event);
-static gboolean gst_codec_cc_inserter_sink_query (GstPad * pad,
+static gboolean gst_codec_sei_inserter_sink_query (GstPad * pad,
     GstObject * parent, GstQuery * query);
-static gboolean gst_codec_cc_inserter_src_query (GstPad * pad,
+static gboolean gst_codec_sei_inserter_src_query (GstPad * pad,
     GstObject * parent, GstQuery * query);
-static GstCaps *gst_codec_cc_inserter_get_caps (GstCodecCCInserter * self,
+static GstCaps *gst_codec_sei_inserter_get_caps (GstCodecSEIInserter * self,
     GstCaps * filter);
-static GstStateChangeReturn gst_codec_cc_inserter_change_state (GstElement *
+static GstStateChangeReturn gst_codec_sei_inserter_change_state (GstElement *
     element, GstStateChange transition);
-static void gst_codec_cc_inserter_reset (GstCodecCCInserter * self);
-static void gst_codec_cc_inserter_drain (GstCodecCCInserter * self);
+static void gst_codec_sei_inserter_reset (GstCodecSEIInserter * self);
+static void gst_codec_sei_inserter_drain (GstCodecSEIInserter * self);
 
 static GTypeClass *parent_class = NULL;
 static gint private_offset = 0;
 
 /**
- * GstCodecCCInserter:
+ * GstCodecSEIInserter:
  *
  * Since: 1.26
  */
@@ -146,43 +147,43 @@ static gint private_offset = 0;
 /* we can't use G_DEFINE_ABSTRACT_TYPE because we need the klass in the _init
  * method to get to the padtemplates */
 GType
-gst_codec_cc_inserter_get_type (void)
+gst_codec_sei_inserter_get_type (void)
 {
   static gsize type = 0;
 
   if (g_once_init_enter (&type)) {
     GType _type;
     static const GTypeInfo info = {
-      sizeof (GstCodecCCInserterClass),
+      sizeof (GstCodecSEIInserterClass),
       NULL,
       NULL,
-      (GClassInitFunc) gst_codec_cc_inserter_class_init,
+      (GClassInitFunc) gst_codec_sei_inserter_class_init,
       NULL,
       NULL,
-      sizeof (GstCodecCCInserter),
+      sizeof (GstCodecSEIInserter),
       0,
-      (GInstanceInitFunc) gst_codec_cc_inserter_init,
+      (GInstanceInitFunc) gst_codec_sei_inserter_init,
     };
 
     _type = g_type_register_static (GST_TYPE_ELEMENT,
-        "GstCodecCCInserter", &info, G_TYPE_FLAG_ABSTRACT);
+        "GstCodecSEIInserter", &info, G_TYPE_FLAG_ABSTRACT);
 
     private_offset = g_type_add_instance_private (_type,
-        sizeof (GstCodecCCInserterPrivate));
+        sizeof (GstCodecSEIInserterPrivate));
 
     g_once_init_leave (&type, _type);
   }
   return type;
 }
 
-static inline GstCodecCCInserterPrivate *
-gst_codec_cc_inserter_get_instance_private (GstCodecCCInserter * self)
+static inline GstCodecSEIInserterPrivate *
+gst_codec_sei_inserter_get_instance_private (GstCodecSEIInserter * self)
 {
   return (G_STRUCT_MEMBER_P (self, private_offset));
 }
 
 static void
-gst_codec_cc_inserter_class_init (GstCodecCCInserterClass * klass)
+gst_codec_sei_inserter_class_init (GstCodecSEIInserterClass * klass)
 {
   GObjectClass *object_class = G_OBJECT_CLASS (klass);
   GstElementClass *element_class = GST_ELEMENT_CLASS (klass);
@@ -191,15 +192,15 @@ gst_codec_cc_inserter_class_init (GstCodecCCInserterClass * klass)
   if (private_offset)
     g_type_class_adjust_private_offset (klass, &private_offset);
 
-  object_class->set_property = gst_codec_cc_inserter_set_property;
-  object_class->get_property = gst_codec_cc_inserter_get_property;
-  object_class->finalize = gst_codec_cc_inserter_finalize;
+  object_class->set_property = gst_codec_sei_inserter_set_property;
+  object_class->get_property = gst_codec_sei_inserter_get_property;
+  object_class->finalize = gst_codec_sei_inserter_finalize;
 
   g_object_class_install_property (object_class, PROP_CAPTION_META_ORDER,
       g_param_spec_enum ("caption-meta-order", "Caption Meta Order",
           "Order of caption metas attached on buffers. In case of \"display\" order, "
           "inserter will reorder captions to decoding order",
-          GST_TYPE_CODEC_CC_INSERT_META_ORDER, DEFAULT_CAPTION_META_ORDER,
+          GST_TYPE_CODEC_SEI_INSERT_META_ORDER, DEFAULT_CAPTION_META_ORDER,
           GST_PARAM_MUTABLE_READY | G_PARAM_READWRITE |
           G_PARAM_STATIC_STRINGS));
 
@@ -209,34 +210,34 @@ gst_codec_cc_inserter_class_init (GstCodecCCInserterClass * klass)
           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
   element_class->change_state =
-      GST_DEBUG_FUNCPTR (gst_codec_cc_inserter_change_state);
+      GST_DEBUG_FUNCPTR (gst_codec_sei_inserter_change_state);
 
-  GST_DEBUG_CATEGORY_INIT (gst_codec_cc_inserter_debug, "codecccinserter", 0,
-      "codecccinserter");
+  GST_DEBUG_CATEGORY_INIT (gst_codec_sei_inserter_debug, "codecseiinserter", 0,
+      "codecseiinserter");
 
-  gst_type_mark_as_plugin_api (GST_TYPE_CODEC_CC_INSERTER, 0);
-  gst_type_mark_as_plugin_api (GST_TYPE_CODEC_CC_INSERT_META_ORDER, 0);
+  gst_type_mark_as_plugin_api (GST_TYPE_CODEC_SEI_INSERTER, 0);
+  gst_type_mark_as_plugin_api (GST_TYPE_CODEC_SEI_INSERT_META_ORDER, 0);
   gst_type_mark_as_plugin_api (GST_TYPE_CODEC_SEI_INSERT_TYPE, 0);
 }
 
 static void
-gst_codec_cc_inserter_init (GstCodecCCInserter * self,
-    GstCodecCCInserterClass * klass)
+gst_codec_sei_inserter_init (GstCodecSEIInserter * self,
+    GstCodecSEIInserterClass * klass)
 {
-  GstCodecCCInserterPrivate *priv;
+  GstCodecSEIInserterPrivate *priv;
   GstPadTemplate *template;
 
-  self->priv = priv = gst_codec_cc_inserter_get_instance_private (self);
+  self->priv = priv = gst_codec_sei_inserter_get_instance_private (self);
 
   template = gst_element_class_get_pad_template (GST_ELEMENT_CLASS (klass),
       "sink");
   self->sinkpad = gst_pad_new_from_template (template, "sink");
   gst_pad_set_chain_function (self->sinkpad,
-      GST_DEBUG_FUNCPTR (gst_codec_cc_inserter_chain));
+      GST_DEBUG_FUNCPTR (gst_codec_sei_inserter_chain));
   gst_pad_set_event_function (self->sinkpad,
-      GST_DEBUG_FUNCPTR (gst_codec_cc_inserter_sink_event));
+      GST_DEBUG_FUNCPTR (gst_codec_sei_inserter_sink_event));
   gst_pad_set_query_function (self->sinkpad,
-      GST_DEBUG_FUNCPTR (gst_codec_cc_inserter_sink_query));
+      GST_DEBUG_FUNCPTR (gst_codec_sei_inserter_sink_query));
 
   GST_PAD_SET_PROXY_SCHEDULING (self->sinkpad);
   GST_PAD_SET_ACCEPT_INTERSECT (self->sinkpad);
@@ -249,7 +250,7 @@ gst_codec_cc_inserter_init (GstCodecCCInserter * self,
       "src");
   self->srcpad = gst_pad_new_from_template (template, "src");
   gst_pad_set_query_function (self->srcpad,
-      GST_DEBUG_FUNCPTR (gst_codec_cc_inserter_src_query));
+      GST_DEBUG_FUNCPTR (gst_codec_sei_inserter_src_query));
   GST_PAD_SET_PROXY_SCHEDULING (self->srcpad);
 
   gst_element_add_pad (GST_ELEMENT (self), self->srcpad);
@@ -264,11 +265,11 @@ gst_codec_cc_inserter_init (GstCodecCCInserter * self,
 }
 
 static void
-gst_codec_cc_inserter_set_property (GObject * object, guint prop_id,
+gst_codec_sei_inserter_set_property (GObject * object, guint prop_id,
     const GValue * value, GParamSpec * pspec)
 {
-  GstCodecCCInserter *self = GST_CODEC_CC_INSERTER (object);
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserter *self = GST_CODEC_SEI_INSERTER (object);
+  GstCodecSEIInserterPrivate *priv = self->priv;
 
   g_mutex_lock (&priv->lock);
 
@@ -294,11 +295,11 @@ gst_codec_cc_inserter_set_property (GObject * object, guint prop_id,
 }
 
 static void
-gst_codec_cc_inserter_get_property (GObject * object, guint prop_id,
+gst_codec_sei_inserter_get_property (GObject * object, guint prop_id,
     GValue * value, GParamSpec * pspec)
 {
-  GstCodecCCInserter *self = GST_CODEC_CC_INSERTER (object);
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserter *self = GST_CODEC_SEI_INSERTER (object);
+  GstCodecSEIInserterPrivate *priv = self->priv;
 
   g_mutex_lock (&priv->lock);
 
@@ -324,10 +325,10 @@ gst_codec_cc_inserter_get_property (GObject * object, guint prop_id,
 }
 
 static void
-gst_codec_cc_inserter_finalize (GObject * object)
+gst_codec_sei_inserter_finalize (GObject * object)
 {
-  GstCodecCCInserter *self = GST_CODEC_CC_INSERTER (object);
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserter *self = GST_CODEC_SEI_INSERTER (object);
+  GstCodecSEIInserterPrivate *priv = self->priv;
 
   g_mutex_clear (&priv->lock);
   g_ptr_array_unref (priv->caption_metas);
@@ -337,7 +338,8 @@ gst_codec_cc_inserter_finalize (GObject * object)
 }
 
 static void
-gst_codec_cc_inserter_flush_events (GstCodecCCInserter * self, GList ** events)
+gst_codec_sei_inserter_flush_events (GstCodecSEIInserter * self,
+    GList ** events)
 {
   GList *iter;
 
@@ -356,27 +358,27 @@ gst_codec_cc_inserter_flush_events (GstCodecCCInserter * self, GList ** events)
 }
 
 static void
-gst_codec_cc_inserter_flush (GstCodecCCInserter * self)
+gst_codec_sei_inserter_flush (GstCodecSEIInserter * self)
 {
-  GstCodecCCInserterClass *klass = GST_CODEC_CC_INSERTER_GET_CLASS (self);
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserterClass *klass = GST_CODEC_SEI_INSERTER_GET_CLASS (self);
+  GstCodecSEIInserterPrivate *priv = self->priv;
   GstVideoCodecFrame *frame;
 
   klass->drain (self);
 
   while ((frame = klass->pop (self)) != NULL) {
-    gst_codec_cc_inserter_flush_events (self, &frame->events);
+    gst_codec_sei_inserter_flush_events (self, &frame->events);
     gst_video_codec_frame_unref (frame);
   }
 
-  gst_codec_cc_inserter_flush_events (self, &priv->current_frame_events);
+  gst_codec_sei_inserter_flush_events (self, &priv->current_frame_events);
 }
 
 static void
-gst_codec_cc_insert_update_latency (GstCodecCCInserter * self,
+gst_codec_sei_insert_update_latency (GstCodecSEIInserter * self,
     GstClockTime latency)
 {
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserterPrivate *priv = self->priv;
   gboolean post_msg = FALSE;
 
   if (!GST_CLOCK_TIME_IS_VALID (latency))
@@ -396,12 +398,12 @@ gst_codec_cc_insert_update_latency (GstCodecCCInserter * self,
 }
 
 static gboolean
-gst_codec_cc_inserter_sink_event (GstPad * pad, GstObject * parent,
+gst_codec_sei_inserter_sink_event (GstPad * pad, GstObject * parent,
     GstEvent * event)
 {
-  GstCodecCCInserter *self = GST_CODEC_CC_INSERTER (parent);
-  GstCodecCCInserterPrivate *priv = self->priv;
-  GstCodecCCInserterClass *klass = GST_CODEC_CC_INSERTER_GET_CLASS (self);
+  GstCodecSEIInserter *self = GST_CODEC_SEI_INSERTER (parent);
+  GstCodecSEIInserterPrivate *priv = self->priv;
+  GstCodecSEIInserterClass *klass = GST_CODEC_SEI_INSERTER_GET_CLASS (self);
   gboolean forward = FALSE;
 
   switch (GST_EVENT_TYPE (event)) {
@@ -417,7 +419,7 @@ gst_codec_cc_inserter_sink_event (GstPad * pad, GstObject * parent,
         return FALSE;
       }
 
-      gst_codec_cc_insert_update_latency (self, latency);
+      gst_codec_sei_insert_update_latency (self, latency);
 
       if (klass->get_num_buffered (self) == 0) {
         GST_DEBUG_OBJECT (self, "No buffered frame, forward caps immediately");
@@ -444,7 +446,7 @@ gst_codec_cc_inserter_sink_event (GstPad * pad, GstObject * parent,
     }
     case GST_EVENT_STREAM_START:
     case GST_EVENT_EOS:
-      gst_codec_cc_inserter_drain (self);
+      gst_codec_sei_inserter_drain (self);
       if (priv->current_frame_events) {
         GList *iter;
 
@@ -456,7 +458,7 @@ gst_codec_cc_inserter_sink_event (GstPad * pad, GstObject * parent,
       forward = TRUE;
       break;
     case GST_EVENT_FLUSH_STOP:
-      gst_codec_cc_inserter_flush (self);
+      gst_codec_sei_inserter_flush (self);
       forward = TRUE;
       break;
     default:
@@ -560,11 +562,11 @@ extract_sei_unregistered_meta (GstBuffer * buffer, GstMeta ** meta,
 }
 
 static GstFlowReturn
-gst_codec_cc_inserter_output_frame (GstCodecCCInserter * self,
+gst_codec_sei_inserter_output_frame (GstCodecSEIInserter * self,
     GstVideoCodecFrame * frame)
 {
-  GstCodecCCInserterClass *klass = GST_CODEC_CC_INSERTER_GET_CLASS (self);
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserterClass *klass = GST_CODEC_SEI_INSERTER_GET_CLASS (self);
+  GstCodecSEIInserterPrivate *priv = self->priv;
   GList *iter;
   GstFlowReturn ret;
   GstBuffer *output;
@@ -581,7 +583,7 @@ gst_codec_cc_inserter_output_frame (GstCodecCCInserter * self,
   output = gst_buffer_copy (frame->input_buffer);
   g_mutex_lock (&priv->lock);
   caption_source = frame->input_buffer;
-  if (priv->meta_order == GST_CODEC_CC_INSERT_META_ORDER_DISPLAY &&
+  if (priv->meta_order == GST_CODEC_SEI_INSERT_META_ORDER_DISPLAY &&
       frame->output_buffer) {
     caption_source = frame->output_buffer;
     if (frame->output_buffer != frame->input_buffer)
@@ -635,24 +637,24 @@ gst_codec_cc_inserter_output_frame (GstCodecCCInserter * self,
 }
 
 static void
-gst_codec_cc_inserter_drain (GstCodecCCInserter * self)
+gst_codec_sei_inserter_drain (GstCodecSEIInserter * self)
 {
-  GstCodecCCInserterClass *klass = GST_CODEC_CC_INSERTER_GET_CLASS (self);
+  GstCodecSEIInserterClass *klass = GST_CODEC_SEI_INSERTER_GET_CLASS (self);
   GstVideoCodecFrame *frame;
 
   klass->drain (self);
 
   while ((frame = klass->pop (self)) != NULL)
-    gst_codec_cc_inserter_output_frame (self, frame);
+    gst_codec_sei_inserter_output_frame (self, frame);
 }
 
 static GstFlowReturn
-gst_codec_cc_inserter_chain (GstPad * pad, GstObject * parent,
+gst_codec_sei_inserter_chain (GstPad * pad, GstObject * parent,
     GstBuffer * buffer)
 {
-  GstCodecCCInserter *self = GST_CODEC_CC_INSERTER (parent);
-  GstCodecCCInserterPrivate *priv = self->priv;
-  GstCodecCCInserterClass *klass = GST_CODEC_CC_INSERTER_GET_CLASS (self);
+  GstCodecSEIInserter *self = GST_CODEC_SEI_INSERTER (parent);
+  GstCodecSEIInserterPrivate *priv = self->priv;
+  GstCodecSEIInserterClass *klass = GST_CODEC_SEI_INSERTER_GET_CLASS (self);
   GstVideoCodecFrame *frame;
   GstClockTime latency = 0;
 
@@ -675,10 +677,10 @@ gst_codec_cc_inserter_chain (GstPad * pad, GstObject * parent,
   }
 
   gst_video_codec_frame_unref (frame);
-  gst_codec_cc_insert_update_latency (self, latency);
+  gst_codec_sei_insert_update_latency (self, latency);
 
   while ((frame = klass->pop (self)) != NULL) {
-    GstFlowReturn ret = gst_codec_cc_inserter_output_frame (self, frame);
+    GstFlowReturn ret = gst_codec_sei_inserter_output_frame (self, frame);
     if (ret != GST_FLOW_OK)
       return ret;
   }
@@ -687,7 +689,7 @@ gst_codec_cc_inserter_chain (GstPad * pad, GstObject * parent,
 }
 
 static GstCaps *
-gst_codec_cc_inserter_get_caps (GstCodecCCInserter * self, GstCaps * filter)
+gst_codec_sei_inserter_get_caps (GstCodecSEIInserter * self, GstCaps * filter)
 {
   GstCaps *peercaps, *templ;
   GstCaps *res, *tmp, *pcopy;
@@ -729,17 +731,17 @@ gst_codec_cc_inserter_get_caps (GstCodecCCInserter * self, GstCaps * filter)
 }
 
 static gboolean
-gst_codec_cc_inserter_sink_query (GstPad * pad, GstObject * parent,
+gst_codec_sei_inserter_sink_query (GstPad * pad, GstObject * parent,
     GstQuery * query)
 {
-  GstCodecCCInserter *self = GST_CODEC_CC_INSERTER (parent);
+  GstCodecSEIInserter *self = GST_CODEC_SEI_INSERTER (parent);
 
   switch (GST_QUERY_TYPE (query)) {
     case GST_QUERY_CAPS:{
       GstCaps *caps, *filter;
 
       gst_query_parse_caps (query, &filter);
-      caps = gst_codec_cc_inserter_get_caps (self, filter);
+      caps = gst_codec_sei_inserter_get_caps (self, filter);
       GST_LOG_OBJECT (self, "sink getcaps returning caps %" GST_PTR_FORMAT,
           caps);
       gst_query_set_caps_result (query, caps);
@@ -755,11 +757,11 @@ gst_codec_cc_inserter_sink_query (GstPad * pad, GstObject * parent,
 }
 
 static gboolean
-gst_codec_cc_inserter_src_query (GstPad * pad, GstObject * parent,
+gst_codec_sei_inserter_src_query (GstPad * pad, GstObject * parent,
     GstQuery * query)
 {
-  GstCodecCCInserter *self = GST_CODEC_CC_INSERTER (parent);
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserter *self = GST_CODEC_SEI_INSERTER (parent);
+  GstCodecSEIInserterPrivate *priv = self->priv;
 
   switch (GST_QUERY_TYPE (query)) {
     case GST_QUERY_LATENCY:
@@ -794,9 +796,9 @@ gst_codec_cc_inserter_src_query (GstPad * pad, GstObject * parent,
 }
 
 static void
-gst_codec_cc_inserter_reset (GstCodecCCInserter * self)
+gst_codec_sei_inserter_reset (GstCodecSEIInserter * self)
 {
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserterPrivate *priv = self->priv;
 
   if (priv->current_frame_events) {
     g_list_free_full (priv->current_frame_events,
@@ -808,12 +810,12 @@ gst_codec_cc_inserter_reset (GstCodecCCInserter * self)
 }
 
 static gboolean
-gst_codec_cc_inserter_start (GstCodecCCInserter * self)
+gst_codec_sei_inserter_start (GstCodecSEIInserter * self)
 {
-  GstCodecCCInserterClass *klass = GST_CODEC_CC_INSERTER_GET_CLASS (self);
-  GstCodecCCInserterPrivate *priv = self->priv;
+  GstCodecSEIInserterClass *klass = GST_CODEC_SEI_INSERTER_GET_CLASS (self);
+  GstCodecSEIInserterPrivate *priv = self->priv;
 
-  gst_codec_cc_inserter_reset (self);
+  gst_codec_sei_inserter_reset (self);
 
   if (klass->start)
     return klass->start (self, priv->meta_order);
@@ -822,11 +824,11 @@ gst_codec_cc_inserter_start (GstCodecCCInserter * self)
 }
 
 static gboolean
-gst_codec_cc_inserter_stop (GstCodecCCInserter * self)
+gst_codec_sei_inserter_stop (GstCodecSEIInserter * self)
 {
-  GstCodecCCInserterClass *klass = GST_CODEC_CC_INSERTER_GET_CLASS (self);
+  GstCodecSEIInserterClass *klass = GST_CODEC_SEI_INSERTER_GET_CLASS (self);
 
-  gst_codec_cc_inserter_reset (self);
+  gst_codec_sei_inserter_reset (self);
 
   if (klass->stop)
     return klass->stop (self);
@@ -835,15 +837,15 @@ gst_codec_cc_inserter_stop (GstCodecCCInserter * self)
 }
 
 static GstStateChangeReturn
-gst_codec_cc_inserter_change_state (GstElement * element,
+gst_codec_sei_inserter_change_state (GstElement * element,
     GstStateChange transition)
 {
-  GstCodecCCInserter *self = GST_CODEC_CC_INSERTER (element);
+  GstCodecSEIInserter *self = GST_CODEC_SEI_INSERTER (element);
   GstStateChangeReturn ret;
 
   switch (transition) {
     case GST_STATE_CHANGE_READY_TO_PAUSED:
-      gst_codec_cc_inserter_start (self);
+      gst_codec_sei_inserter_start (self);
       break;
     default:
       break;
@@ -853,7 +855,7 @@ gst_codec_cc_inserter_change_state (GstElement * element,
 
   switch (transition) {
     case GST_STATE_CHANGE_PAUSED_TO_READY:
-      gst_codec_cc_inserter_stop (self);
+      gst_codec_sei_inserter_stop (self);
       break;
     default:
       break;
@@ -863,12 +865,12 @@ gst_codec_cc_inserter_change_state (GstElement * element,
 }
 
 void
-gst_codec_cc_inserter_set_sei_types (GstCodecCCInserter * inserter,
+gst_codec_sei_inserter_set_sei_types (GstCodecSEIInserter * inserter,
     GstCodecSEIInsertType sei_types)
 {
-  GstCodecCCInserterPrivate *priv;
+  GstCodecSEIInserterPrivate *priv;
 
-  g_return_if_fail (GST_IS_CODEC_CC_INSERTER (inserter));
+  g_return_if_fail (GST_IS_CODEC_SEI_INSERTER (inserter));
 
   priv = inserter->priv;
 
@@ -878,12 +880,12 @@ gst_codec_cc_inserter_set_sei_types (GstCodecCCInserter * inserter,
 }
 
 GstCodecSEIInsertType
-gst_codec_cc_inserter_get_sei_types (GstCodecCCInserter * inserter)
+gst_codec_sei_inserter_get_sei_types (GstCodecSEIInserter * inserter)
 {
-  GstCodecCCInserterPrivate *priv;
+  GstCodecSEIInserterPrivate *priv;
   GstCodecSEIInsertType ret;
 
-  g_return_val_if_fail (GST_IS_CODEC_CC_INSERTER (inserter),
+  g_return_val_if_fail (GST_IS_CODEC_SEI_INSERTER (inserter),
       GST_CODEC_SEI_INSERT_CC);
 
   priv = inserter->priv;
@@ -896,12 +898,12 @@ gst_codec_cc_inserter_get_sei_types (GstCodecCCInserter * inserter)
 }
 
 void
-gst_codec_cc_inserter_set_remove_sei_unregistered_meta (GstCodecCCInserter *
+gst_codec_sei_inserter_set_remove_sei_unregistered_meta (GstCodecSEIInserter *
     inserter, gboolean remove)
 {
-  GstCodecCCInserterPrivate *priv;
+  GstCodecSEIInserterPrivate *priv;
 
-  g_return_if_fail (GST_IS_CODEC_CC_INSERTER (inserter));
+  g_return_if_fail (GST_IS_CODEC_SEI_INSERTER (inserter));
 
   priv = inserter->priv;
 
@@ -911,13 +913,13 @@ gst_codec_cc_inserter_set_remove_sei_unregistered_meta (GstCodecCCInserter *
 }
 
 gboolean
-gst_codec_cc_inserter_get_remove_sei_unregistered_meta (GstCodecCCInserter *
+gst_codec_sei_inserter_get_remove_sei_unregistered_meta (GstCodecSEIInserter *
     inserter)
 {
-  GstCodecCCInserterPrivate *priv;
+  GstCodecSEIInserterPrivate *priv;
   gboolean ret;
 
-  g_return_val_if_fail (GST_IS_CODEC_CC_INSERTER (inserter), FALSE);
+  g_return_val_if_fail (GST_IS_CODEC_SEI_INSERTER (inserter), FALSE);
 
   priv = inserter->priv;
 
