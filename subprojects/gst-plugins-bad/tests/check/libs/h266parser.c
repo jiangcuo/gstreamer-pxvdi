@@ -81,6 +81,61 @@ static const guint8 h266_128x128_slice_idr_n_lp[] = {
   0xd2, 0xb9, 0xa5, 0x67, 0xe3, 0xe0, 0x29, 0x2f, 0xcd, 0x3f, 0xea, 0xdf, 0xe0
 };
 
+static guint8 h266_sei_user_data_registered[] = {
+  0x00, 0x00, 0x00, 0x01,       // Start code (4 bytes) [0-3]
+  0x00, 0xB9,                   // NAL header (2 bytes) [4-5]
+  0x04,                         // Payload type (1 byte) [6]
+  0x0C,                         // Payload size: 12 bytes [7]
+  0xB5,                         // Country code [8]
+  0x00, 0x31,                   // User identifier [9-10]
+  'G', 'S', 't', 'r', 'e', 'a', 'm', 'e', 'r',  // String [11-19] (9 bytes)
+  0x80                          // RBSP trailing [20]
+};
+
+static guint8 h266_sei_user_data_unregistered[] = {
+  0x00, 0x00, 0x00, 0x01,       // Start code (4 bytes) [0-3]
+  0x00, 0xB9,                   // NAL header (2 bytes) [4-5]
+  0x05,                         // Payload type: Unregistered User Data (1 byte) [6]
+  0x18,                         // Payload size: 24 bytes (1 byte) [7]
+
+  // UUID (16 bytes) [8-23]
+  0x4D, 0x49, 0x53, 0x50, 0x6D, 0x69, 0x63, 0x72,
+  0x6F, 0x73, 0x65, 0x63, 0x74, 0x69, 0x6D, 0x65,
+
+  // User data (8 bytes) [24-31]
+  'h', '2', '6', '6', ' ', 't', 'e', 's',
+
+  0x80                          // RBSP trailing bits (1 byte) [32]
+};
+
+typedef gboolean (*H266SEICheckFunc) (gconstpointer a, gconstpointer b);
+
+static gboolean
+check_h266_sei_user_data_registered (const GstH274RegisteredUserData * a,
+    const GstH274RegisteredUserData * b)
+{
+  if (a->country_code != b->country_code)
+    return FALSE;
+
+  if ((a->country_code == 0xff) &&
+      (a->country_code_extension != b->country_code_extension))
+    return FALSE;
+
+  if (a->size != b->size)
+    return FALSE;
+
+  return !memcmp (a->data, b->data, a->size);
+}
+
+static gboolean
+check_h266_sei_user_data_unregistered (const GstH274UserDataUnregistered * a,
+    const GstH274UserDataUnregistered * b)
+{
+  return a->size == b->size &&
+      !memcmp (a->uuid, b->uuid, sizeof (a->uuid)) &&
+      !memcmp (a->data, b->data, a->size);
+}
+
 GST_START_TEST (test_h266_parse_rasl_eos_rasl_eob)
 {
   GstH266ParserResult res;
@@ -524,6 +579,252 @@ GST_START_TEST (test_h266_parse_decoder_config_record_gci)
 
 GST_END_TEST;
 
+/* SEI tests */
+
+GST_START_TEST (test_h266_sei_registered_user_data)
+{
+  GstH266ParserResult res;
+  GstH266NalUnit nalu;
+  GArray *messages = NULL;
+  GstH266SEIMessage *sei;
+  GstH266SEIMessage other_sei;
+  GstH274RegisteredUserData *user_data;
+  GstH274RegisteredUserData *other_user_data;
+  GstH266Parser *parser = gst_h266_parser_new ();
+  guint payload_size;
+
+  res = gst_h266_parser_identify_nalu_unchecked (parser,
+      h266_sei_user_data_registered, 0,
+      G_N_ELEMENTS (h266_sei_user_data_registered), &nalu);
+  assert_equals_int (res, GST_H266_PARSER_OK);
+  assert_equals_int (nalu.type, GST_H266_NAL_PREFIX_SEI);
+
+  res = gst_h266_parser_parse_sei (parser, &nalu, &messages);
+  assert_equals_int (res, GST_H266_PARSER_OK);
+  fail_unless (messages != NULL);
+  assert_equals_int (messages->len, 1);
+
+  sei = &g_array_index (messages, GstH266SEIMessage, 0);
+  assert_equals_int (sei->payloadType, GST_H266_SEI_REGISTERED_USER_DATA);
+
+  user_data = (GstH274RegisteredUserData *) & sei->payload.registered_user_data;
+  /* start code prefix 4 bytes
+   * nalu header 2 bytes
+   * payload type 1 byte
+   * payload size 1 byte
+   * country code 1 byte (0xb5)
+   */
+  payload_size = h266_sei_user_data_registered[4 + 2 + 1];
+
+  /* excluding country_code byte */
+  assert_equals_int (payload_size - 1, user_data->size);
+  fail_if (memcmp (user_data->data,
+          &h266_sei_user_data_registered[4 + 2 + 1 + 1 + 1], user_data->size));
+
+  memset (&other_sei, 0, sizeof (GstH266SEIMessage));
+  fail_unless (gst_h266_sei_copy (&other_sei, sei));
+  assert_equals_int (other_sei.payloadType, GST_H266_SEI_REGISTERED_USER_DATA);
+
+  other_user_data =
+      (GstH274RegisteredUserData *) & other_sei.payload.registered_user_data;
+  fail_if (memcmp (user_data->data, other_user_data->data, user_data->size));
+
+  /* Free SEI messages before unreffing array */
+  for (guint i = 0; i < messages->len; i++) {
+    GstH266SEIMessage *msg = &g_array_index (messages, GstH266SEIMessage, i);
+    gst_h266_sei_free (msg);
+  }
+
+  g_array_unref (messages);
+  gst_h266_sei_free (&other_sei);
+  gst_h266_parser_free (parser);
+}
+
+GST_END_TEST;
+
+GST_START_TEST (test_h266_sei_user_data_unregistered)
+{
+  GstH266ParserResult res;
+  GstH266NalUnit nalu;
+  GArray *messages = NULL;
+  GstH266SEIMessage *sei;
+  GstH266SEIMessage other_sei;
+  GstH274UserDataUnregistered *user_data;
+  GstH274UserDataUnregistered *other_user_data;
+  GstH266Parser *parser = gst_h266_parser_new ();
+
+  res = gst_h266_parser_identify_nalu_unchecked (parser,
+      h266_sei_user_data_unregistered, 0,
+      G_N_ELEMENTS (h266_sei_user_data_unregistered), &nalu);
+  assert_equals_int (res, GST_H266_PARSER_OK);
+  assert_equals_int (nalu.type, GST_H266_NAL_PREFIX_SEI);
+
+  res = gst_h266_parser_parse_sei (parser, &nalu, &messages);
+  assert_equals_int (res, GST_H266_PARSER_OK);
+  fail_unless (messages != NULL);
+  assert_equals_int (messages->len, 1);
+
+  sei = &g_array_index (messages, GstH266SEIMessage, 0);
+  assert_equals_int (sei->payloadType, GST_H266_SEI_USER_DATA_UNREGISTERED);
+
+  user_data = &sei->payload.user_data_unregistered;
+  assert_equals_int (user_data->size, 8);
+
+  /* Verify UUID */
+  fail_if (memcmp (user_data->uuid,
+          &h266_sei_user_data_unregistered[4 + 2 + 1 + 1], 16));
+
+  /* Verify payload data */
+  fail_if (memcmp (user_data->data,
+          &h266_sei_user_data_unregistered[4 + 2 + 1 + 1 + 16],
+          user_data->size));
+
+  memset (&other_sei, 0, sizeof (GstH266SEIMessage));
+  fail_unless (gst_h266_sei_copy (&other_sei, sei));
+  assert_equals_int (other_sei.payloadType,
+      GST_H266_SEI_USER_DATA_UNREGISTERED);
+
+  other_user_data = &other_sei.payload.user_data_unregistered;
+  fail_if (memcmp (user_data->uuid, other_user_data->uuid, 16));
+  fail_if (memcmp (user_data->data, other_user_data->data, user_data->size));
+
+  for (guint i = 0; i < messages->len; i++) {
+    GstH266SEIMessage *msg = &g_array_index (messages, GstH266SEIMessage, i);
+    gst_h266_sei_free (msg);
+  }
+
+  g_array_unref (messages);
+  gst_h266_sei_free (&other_sei);
+  gst_h266_parser_free (parser);
+}
+
+GST_END_TEST;
+
+GST_START_TEST (test_h266_create_sei)
+{
+  GstH266Parser *parser;
+  GstH266ParserResult parse_ret;
+  GstH266NalUnit nalu;
+  GArray *msg_array = NULL;
+  GstMemory *mem;
+  gint i;
+  GstMapInfo info;
+  struct
+  {
+    guint8 *raw_data;
+    guint len;
+    GstH266SEIPayloadType type;
+    GstH266SEIMessage parsed_message;
+    H266SEICheckFunc check_func;
+  } test_list[] = {
+    /* *INDENT-OFF* */
+    {h266_sei_user_data_registered, G_N_ELEMENTS (h266_sei_user_data_registered),
+        GST_H266_SEI_REGISTERED_USER_DATA, {0,},
+        (H266SEICheckFunc) check_h266_sei_user_data_registered},
+    {h266_sei_user_data_unregistered, G_N_ELEMENTS (h266_sei_user_data_unregistered),
+        GST_H266_SEI_USER_DATA_UNREGISTERED, {0,},
+        (H266SEICheckFunc) check_h266_sei_user_data_unregistered},
+    /* *INDENT-ON* */
+  };
+
+  parser = gst_h266_parser_new ();
+
+  /* test single sei message per sei nal unit */
+  for (i = 0; i < G_N_ELEMENTS (test_list); i++) {
+    gsize nal_size;
+
+    parse_ret = gst_h266_parser_identify_nalu_unchecked (parser,
+        test_list[i].raw_data, 0, test_list[i].len, &nalu);
+    assert_equals_int (parse_ret, GST_H266_PARSER_OK);
+    assert_equals_int (nalu.type, GST_H266_NAL_PREFIX_SEI);
+
+    parse_ret = gst_h266_parser_parse_sei (parser, &nalu, &msg_array);
+    assert_equals_int (parse_ret, GST_H266_PARSER_OK);
+    assert_equals_int (msg_array->len, 1);
+
+    /* test bytestream */
+    mem = gst_h266_create_sei_memory (nalu.layer_id,
+        nalu.temporal_id_plus1, 4, msg_array);
+    fail_unless (mem != NULL);
+    fail_unless (gst_memory_map (mem, &info, GST_MAP_READ));
+    GST_MEMDUMP ("created sei nal", info.data, info.size);
+    GST_MEMDUMP ("original sei nal", test_list[i].raw_data, test_list[i].len);
+    assert_equals_int (info.size, test_list[i].len);
+    fail_if (memcmp (info.data, test_list[i].raw_data, test_list[i].len));
+    gst_memory_unmap (mem, &info);
+    gst_memory_unref (mem);
+
+    /* test packetized */
+    mem = gst_h266_create_sei_memory_vvc (nalu.layer_id,
+        nalu.temporal_id_plus1, 4, msg_array);
+    fail_unless (mem != NULL);
+    fail_unless (gst_memory_map (mem, &info, GST_MAP_READ));
+    assert_equals_int (info.size, test_list[i].len);
+    fail_if (memcmp (info.data + 4, test_list[i].raw_data + 4,
+            test_list[i].len - 4));
+    nal_size = GST_READ_UINT32_BE (info.data);
+    assert_equals_int (nal_size, info.size - 4);
+    gst_memory_unmap (mem, &info);
+    gst_memory_unref (mem);
+
+    /* store parsed SEI for following tests */
+    fail_unless (gst_h266_sei_copy (&test_list[i].parsed_message,
+            &g_array_index (msg_array, GstH266SEIMessage, 0)));
+
+    for (guint j = 0; j < msg_array->len; j++) {
+      GstH266SEIMessage *msg = &g_array_index (msg_array, GstH266SEIMessage, j);
+      gst_h266_sei_free (msg);
+    }
+
+    g_array_unref (msg_array);
+  }
+
+  /* test multiple SEI messages in a nal unit */
+  msg_array = g_array_new (FALSE, FALSE, sizeof (GstH266SEIMessage));
+  for (i = 0; i < G_N_ELEMENTS (test_list); i++)
+    g_array_append_val (msg_array, test_list[i].parsed_message);
+
+  mem = gst_h266_create_sei_memory (nalu.layer_id,
+      nalu.temporal_id_plus1, 4, msg_array);
+  fail_unless (mem != NULL);
+  g_array_unref (msg_array);
+
+  /* parse sei message from buffer */
+  fail_unless (gst_memory_map (mem, &info, GST_MAP_READ));
+  parse_ret = gst_h266_parser_identify_nalu_unchecked (parser,
+      info.data, 0, info.size, &nalu);
+  assert_equals_int (parse_ret, GST_H266_PARSER_OK);
+  assert_equals_int (nalu.type, GST_H266_NAL_PREFIX_SEI);
+  parse_ret = gst_h266_parser_parse_sei (parser, &nalu, &msg_array);
+  gst_memory_unmap (mem, &info);
+  gst_memory_unref (mem);
+
+  assert_equals_int (parse_ret, GST_H266_PARSER_OK);
+  assert_equals_int (msg_array->len, G_N_ELEMENTS (test_list));
+  for (i = 0; i < msg_array->len; i++) {
+    GstH266SEIMessage *msg = &g_array_index (msg_array, GstH266SEIMessage, i);
+
+    assert_equals_int (msg->payloadType, test_list[i].type);
+    fail_unless (test_list[i].check_func (&msg->payload,
+            &test_list[i].parsed_message.payload));
+  }
+
+  /* Free the parsed SEI messages from the second parsing - THIS IS THE FIX */
+  for (i = 0; i < msg_array->len; i++) {
+    GstH266SEIMessage *msg = &g_array_index (msg_array, GstH266SEIMessage, i);
+    gst_h266_sei_free (msg);
+  }
+
+  /* clean up */
+  for (i = 0; i < G_N_ELEMENTS (test_list); i++)
+    gst_h266_sei_free (&test_list[i].parsed_message);
+
+  g_array_unref (msg_array);
+  gst_h266_parser_free (parser);
+}
+
+GST_END_TEST;
+
 
 static Suite *
 h266parser_suite (void)
@@ -540,6 +841,9 @@ h266parser_suite (void)
   tcase_add_test (tc_chain, test_h266_parse_slice_hdr);
   tcase_add_test (tc_chain, test_h266_parse_decoder_config_record);
   tcase_add_test (tc_chain, test_h266_parse_decoder_config_record_gci);
+  tcase_add_test (tc_chain, test_h266_sei_registered_user_data);
+  tcase_add_test (tc_chain, test_h266_sei_user_data_unregistered);
+  tcase_add_test (tc_chain, test_h266_create_sei);
 
   return s;
 }

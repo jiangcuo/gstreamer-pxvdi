@@ -31,6 +31,8 @@
  * Common code for NAL parsing from h264 and h265 parsers.
  */
 
+#pragma once
+
 #ifdef HAVE_CONFIG_H
 #  include "config.h"
 #endif

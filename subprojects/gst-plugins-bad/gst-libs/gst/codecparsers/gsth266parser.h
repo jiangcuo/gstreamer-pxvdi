@@ -28,6 +28,7 @@
 #endif
 
 #include <gst/gst.h>
+#include <gst/video/gsth274.h>
 #include <gst/codecparsers/codecparsers-prelude.h>
 
 G_BEGIN_DECLS
@@ -3256,6 +3257,7 @@ struct _GstH266FrameFieldInfo {
  * @subpic_level_info: subpicture level info sei of #GstH266SubPicLevelInfo.
  * @frame_field_info: frame field info sei of #GstH266FrameFieldInfo.
  * @registered_user_data: registered user data sei of #GstH266RegisteredUserData. (Since: 1.28)
+ * @user_data_unregistered: user data unregistered sei of #GstH274UserDataUnregistered. (Since: 1.30)
  *
  * Since: 1.26
  */
@@ -3272,14 +3274,22 @@ struct _GstH266SEIMessage
     GstH266FrameFieldInfo frame_field_info;
 
     /**
-     * _GstH266SEIMessage.payload.registered_user_data:
+     * registered_user_data:
      *
-     * Registered user data sei of #GstH266RegisteredUserData.
+     * Registered user data sei of #GstH274RegisteredUserData.
      *
      * Since: 1.28
      */
     GstH266RegisteredUserData registered_user_data;
 
+    /**
+     * user_data_unregistered:
+     *
+     * User Data Unregistered SEI of #GstH274UserDataUnregistered.
+     *
+     * Since: 1.30
+     */
+    GstH274UserDataUnregistered user_data_unregistered;
     /* ... could implement more */
 
     /*< private >*/
@@ -3590,5 +3600,34 @@ GstH266ParserResult gst_h266_parser_parse_decoder_config_record (GstH266Parser *
                                                                  const guint8 * data,
                                                                  gsize size,
                                                                  GstH266DecoderConfigRecord ** config);
+
+GST_CODEC_PARSERS_API
+GstMemory * gst_h266_create_sei_memory (guint8 layer_id,
+                                        guint8 temporal_id_plus1,
+                                        guint8 start_code_prefix_length,
+                                        GArray * messages);
+
+GST_CODEC_PARSERS_API
+GstMemory * gst_h266_create_sei_memory_vvc (guint8 layer_id,
+                                            guint8 temporal_id_plus1,
+                                            guint8 nal_length_size,
+                                            GArray * messages);
+
+GST_CODEC_PARSERS_API
+GstBuffer * gst_h266_parser_insert_sei (GstH266Parser * parser,
+                                        GstBuffer * au,
+                                        GstMemory * sei);
+
+GST_CODEC_PARSERS_API
+GstBuffer * gst_h266_parser_insert_sei_vvc (GstH266Parser * parser,
+                                            guint8 nal_length_size,
+                                            GstBuffer * au,
+                                            GstMemory * sei);
+GST_CODEC_PARSERS_API
+gboolean            gst_h266_sei_copy       (GstH266SEIMessage       * dest_sei,
+                                             const GstH266SEIMessage * src_sei);
+
+GST_CODEC_PARSERS_API
+void gst_h266_sei_free (GstH266SEIMessage * sei);
 
 G_END_DECLS
