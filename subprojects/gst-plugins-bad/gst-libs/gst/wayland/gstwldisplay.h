@@ -148,4 +148,7 @@ gboolean gst_wl_display_are_color_coefficients_supported (GstWlDisplay * self, u
 GST_WL_API
 GstWlOutput * gst_wl_display_get_output_by_name (GstWlDisplay * self, const gchar * output_name);
 
+GST_WL_API
+void gst_wl_display_force_release_buffers (GstWlDisplay * self);
+
 G_END_DECLS
