@@ -31,6 +31,9 @@
  * Common code for NAL parsing from h264 and h265 parsers.
  */
 
+#ifndef __NALUTILS_H__
+#define __NALUTILS_H__
+
 #ifdef HAVE_CONFIG_H
 #  include "config.h"
 #endif
@@ -267,3 +270,5 @@ static inline guint32 div_ceil (guint32 a, guint32 b)
   g_assert (b > 0);
   return a / b + (a % b > 0);
 }
+
+#endif /* __NALUTILS_H__ */
