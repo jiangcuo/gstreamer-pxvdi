@@ -31,6 +31,7 @@ plugin_init (GstPlugin * plugin)
   ret |= GST_ELEMENT_REGISTER (aacparse, plugin);
   ret |= GST_ELEMENT_REGISTER (amrparse, plugin);
   ret |= GST_ELEMENT_REGISTER (ac3parse, plugin);
+  ret |= GST_ELEMENT_REGISTER (ac4parse, plugin);
   ret |= GST_ELEMENT_REGISTER (dcaparse, plugin);
   ret |= GST_ELEMENT_REGISTER (flacparse, plugin);
   ret |= GST_ELEMENT_REGISTER (mpegaudioparse, plugin);
