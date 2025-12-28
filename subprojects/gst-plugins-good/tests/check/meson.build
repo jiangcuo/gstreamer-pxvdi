@@ -225,6 +225,7 @@ foreach t : good_tests
       include_directories : [configinc, libsinc],
       c_args : ['-DHAVE_CONFIG_H=1' ] + test_defines,
       dependencies : [libm] + test_deps + extra_deps,
+      override_options : ['b_lundef=false'],
     )
     test(test_name, exe, env: env, timeout: 3 * 60)
   endif
