@@ -5995,8 +5995,9 @@ gst_h266_parser_parse_sei_message (GstH266SEIMessage * sei, NalReader * nr,
         break;
       case GST_H266_SEI_REGISTERED_USER_DATA:
         res = (GstH266ParserResult)
-            gst_h274_parser_parse_registered_user_data (&sei->
-            payload.registered_user_data, nr, payload_size >> 3);
+            gst_h274_parser_parse_registered_user_data (
+            (GstH274RegisteredUserData *) & sei->payload.registered_user_data,
+            nr, payload_size >> 3);
         break;
       case GST_H266_SEI_USER_DATA_UNREGISTERED:
         res = (GstH266ParserResult) gst_h274_parser_parse_user_data_unregistered
@@ -6445,7 +6446,7 @@ gst_h266_create_sei_memory_internal (guint8 layer_id, guint8 temporal_id_plus1,
 
     switch (payload_type_data) {
       case GST_H266_SEI_REGISTERED_USER_DATA:{
-        GstH274RegisteredUserData *rud = &msg->payload.registered_user_data;
+        GstH266RegisteredUserData *rud = &msg->payload.registered_user_data;
 
         /* itu_t_t35_country_code: 8 bits */
         payload_size_data = 1;
@@ -6593,7 +6594,8 @@ gst_h266_create_sei_memory_internal (guint8 layer_id, guint8 temporal_id_plus1,
       case GST_H266_SEI_REGISTERED_USER_DATA:
         GST_DEBUG ("Writing \"Registered user data\" done");
         if (!gst_h274_write_sei_registered_user_data (&nw,
-                &msg->payload.registered_user_data)) {
+                (GstH274RegisteredUserData *) & msg->
+                payload.registered_user_data)) {
           GST_WARNING ("Failed to write \"Registered user data\"");
           goto error;
         }
@@ -6943,8 +6945,9 @@ gst_h266_sei_copy (GstH266SEIMessage * dst_sei,
   *dst_sei = *src_sei;
 
   if (dst_sei->payloadType == GST_H266_SEI_REGISTERED_USER_DATA) {
-    gst_h274_user_data_registered_copy (&dst_sei->payload.registered_user_data,
-        &src_sei->payload.registered_user_data);
+    gst_h274_user_data_registered_copy ((GstH274RegisteredUserData *) &
+        dst_sei->payload.registered_user_data,
+        (GstH274RegisteredUserData *) & src_sei->payload.registered_user_data);
   } else if (dst_sei->payloadType == GST_H266_SEI_USER_DATA_UNREGISTERED) {
     gst_h274_user_data_unregistered_copy (&dst_sei->
         payload.user_data_unregistered,
@@ -6983,7 +6986,8 @@ gst_h266_sei_free (GstH266SEIMessage * sei)
   g_return_if_fail (sei != NULL);
 
   if (sei->payloadType == GST_H266_SEI_REGISTERED_USER_DATA) {
-    gst_h274_user_data_registered_free (&sei->payload.registered_user_data);
+    gst_h274_user_data_registered_free ((GstH274RegisteredUserData *) &
+        sei->payload.registered_user_data);
   } else if (sei->payloadType == GST_H266_SEI_USER_DATA_UNREGISTERED) {
     gst_h274_user_data_unregistered_free (&sei->payload.user_data_unregistered);
   } else if (sei->payloadType ==
