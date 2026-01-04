@@ -362,6 +362,9 @@ typedef enum
  * @GST_H266_SEI_SCALABLE_NETING: Scalable Nesting SEI Message.
  * @GST_H266_SEI_FRAME_FIELD_INFO: Frame Field Info SEI Message.
  * @GST_H266_SEI_SUBPIC_LEVEL_INFO: Subpicture Level Information SEI.
+ * @GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_INITIALIZATION: Digitally Signed Content Initialization SEI.
+ * @GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_SELECTION: Digitally Signed Content Selection SEI.
+ * @GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION: Digitally Signed Content Verification SEI.
  *
  * Since: 1.26
  */
@@ -375,6 +378,30 @@ typedef enum
   GST_H266_SEI_SCALABLE_NESTING = 133,
   GST_H266_SEI_FRAME_FIELD_INFO = 168,
   GST_H266_SEI_SUBPIC_LEVEL_INFO = 203,
+  /**
+   * GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_INITIALIZATION:
+   *
+   * Digitally Signed Content Initialization SEI Message
+   *
+   * Since: 1.30
+   */
+  GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_INITIALIZATION = 220,
+  /**
+   * GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_SELECTION:
+   *
+   * Digitally Signed Content Selection SEI Message
+   *
+   * Since: 1.30
+   */
+  GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_SELECTION      = 221,
+  /**
+   * GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION:
+   *
+   * Digitally Signed Content Verification SEI Message
+   *
+   * Since: 1.30
+   */
+  GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION   = 222,
   /* and more...  */
 } GstH266SEIPayloadType;
 
@@ -3258,6 +3285,9 @@ struct _GstH266FrameFieldInfo {
  * @frame_field_info: frame field info sei of #GstH266FrameFieldInfo.
  * @registered_user_data: registered user data sei of #GstH266RegisteredUserData. (Since: 1.28)
  * @user_data_unregistered: user data unregistered sei of #GstH274UserDataUnregistered. (Since: 1.30)
+ * @dsc_initialization: digitally signed content initialization sei of #GstH274DigitallySignedContentInitialization. (Since: 1.30)
+ * @dsc_selection: digitally signed content selection sei of #GstH274DigitallySignedContentSelection. (Since: 1.30)
+ * @dsc_verification: digitally signed content verification sei of #GstH274DigitallySignedContentVerification. (Since: 1.30)
  *
  * Since: 1.26
  */
@@ -3290,6 +3320,33 @@ struct _GstH266SEIMessage
      * Since: 1.30
      */
     GstH274UserDataUnregistered user_data_unregistered;
+
+    /**
+     * dsc_initialization:
+     *
+     * Digitally Signed Content Initialization SEI of #GstH274DigitallySignedContentInitialization.
+     *
+     * Since: 1.30
+     */
+    GstH274DigitallySignedContentInitialization dsc_initialization;
+    
+    /**
+     * dsc_selection:
+     *
+     * Digitally Signed Content Selection SEI of #GstH274DigitallySignedContentSelection.
+     *
+     * Since: 1.30
+     */
+    GstH274DigitallySignedContentSelection dsc_selection;
+
+    /**
+     * dsc_verification:
+     *
+     * Digitally Signed Content Verification SEI of #GstH274DigitallySignedContentVerification.
+     *
+     * Since: 1.30
+     */
+    GstH274DigitallySignedContentVerification dsc_verification;
     /* ... could implement more */
 
     /*< private >*/

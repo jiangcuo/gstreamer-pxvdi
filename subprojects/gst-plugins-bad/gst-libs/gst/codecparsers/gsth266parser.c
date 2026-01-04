@@ -61,6 +61,7 @@
 #include "config.h"
 #endif
 
+#include "gsth274parser.h"
 #include "gsth266parser.h"
 #include "nalutils.h"
 
@@ -6018,6 +6019,15 @@ gst_h266_parser_parse_sei_message (GstH266SEIMessage * sei, NalReader * nr,
         res = gst_h266_parser_parse_subpic_level_info
             (&sei->payload.subpic_level_info, nr);
         break;
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_INITIALIZATION:
+        res = (GstH266ParserResult)
+            gst_h274_parser_parse_dsci
+            (&sei->payload.dsc_initialization, nr, payload_size >> 3);
+        break;
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_SELECTION:
+        res = (GstH266ParserResult)
+            gst_h274_parser_parse_dscs (&sei->payload.dsc_selection, nr);
+        break;
       default:
         /* Just consume payloadSize bytes, which does not account for
            emulation prevention bytes */
@@ -6031,6 +6041,10 @@ gst_h266_parser_parse_sei_message (GstH266SEIMessage * sei, NalReader * nr,
       case GST_H266_SEI_SCALABLE_NESTING:
         res = gst_h266_parser_parse_scalable_nesting
             (&sei->payload.scalable_nesting, nr);
+        break;
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION:
+        res = (GstH266ParserResult)
+            gst_h274_parser_parse_dscv (&sei->payload.dsc_verification, nr);
         break;
       default:
         /* Just consume payloadSize bytes, which does not account for
@@ -6399,12 +6413,22 @@ error:
   return result;
 }
 
+static guint
+count_ue_bits (guint32 value)
+{
+  guint leading_zeros;
+  guint rest;
+  count_exp_golomb_bits (value, &leading_zeros, &rest);
+  return leading_zeros + rest;
+}
+
 static GstMemory *
 gst_h266_create_sei_memory_internal (guint8 layer_id, guint8 temporal_id_plus1,
     guint nal_prefix_size, gboolean packetized, GArray * messages)
 {
   NalWriter nw;
   gboolean have_written_data = FALSE;
+  gboolean nal_header_written = FALSE;
 
   nal_writer_init (&nw, nal_prefix_size, packetized);
 
@@ -6412,18 +6436,6 @@ gst_h266_create_sei_memory_internal (guint8 layer_id, guint8 temporal_id_plus1,
     goto error;
 
   GST_DEBUG ("Create SEI nal from array, len: %d", messages->len);
-
-  /* nal_unit_header syntax */
-  /* forbidden_zero_bit */
-  WRITE_UINT8 (&nw, 0, 1);
-  /* nuh_reserved_zero_bit */
-  WRITE_UINT8 (&nw, 0, 1);
-  /* nuh_layer_id */
-  WRITE_UINT8 (&nw, layer_id, 6);
-  /* nal_unit_type */
-  WRITE_UINT8 (&nw, GST_H266_NAL_PREFIX_SEI, 5);
-  /* nuh_temporal_id_plus1 */
-  WRITE_UINT8 (&nw, temporal_id_plus1, 3);
 
   for (guint i = 0; i < messages->len; i++) {
     GstH266SEIMessage *msg = &g_array_index (messages, GstH266SEIMessage, i);
@@ -6451,9 +6463,116 @@ gst_h266_create_sei_memory_internal (guint8 layer_id, guint8 temporal_id_plus1,
         payload_size_data = 16 + udu->size;
         break;
       }
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_INITIALIZATION:{
+        GstH274DigitallySignedContentInitialization *dsc_init =
+            &msg->payload.dsc_initialization;
+
+        guint32 payload_size_bits = 0;
+
+        // dsci_id: 8 bits
+        payload_size_bits += 8;
+
+        // dsci_hash_method_type: 8 bits
+        payload_size_bits += 8;
+
+        // dsci_key_retrieval_mode_idc: ue(v)
+        payload_size_bits += count_ue_bits (dsc_init->key_retrieval_mode_idc);
+
+        if (dsc_init->key_retrieval_mode_idc == 1) {
+          // dsci_use_key_register_idx_flag: 1 bit
+          payload_size_bits += 1;
+
+          if (dsc_init->use_key_register_idx_flag) {
+            // dsci_key_register_idx: ue(v)
+            payload_size_bits += count_ue_bits (dsc_init->key_register_idx);
+          }
+        }
+
+        // dsci_content_uuid_present_flag: 1 bit
+        payload_size_bits += 1;
+
+        if (dsc_init->content_uuid_present_flag) {
+          // dsci_content_uuid: 128 bits
+          payload_size_bits += 128;
+        }
+
+        // dsci_num_verification_substreams_minus1: ue(v)
+        payload_size_bits +=
+            count_ue_bits (dsc_init->num_verification_substreams - 1);
+
+        // dsci_ref_substream_flag[i][j]: nested loop
+        for (guint i = 1; i < dsc_init->num_verification_substreams; i++) {
+          for (guint j = 0; j < i; j++) {
+            payload_size_bits += 1;
+          }
+        }
+
+        // dsci_vss_implicit_association_mode_flag: 1 bit
+        // dsci_signed_content_start_flag: 1 bit
+        // dsci_sei_signing_flag: 1 bit
+        payload_size_bits += 3;
+
+        // Byte alignment
+        if (payload_size_bits % 8 != 0) {
+          payload_size_bits += (8 - (payload_size_bits % 8));
+        }
+
+        // dsci_key_source_uri: string with null terminator (byte-aligned)
+        if (dsc_init->key_source_uri != NULL) {
+          gsize str_len = strlen ((const char *) (dsc_init->key_source_uri));
+          payload_size_bits += (str_len + 1) * 8;       // +1 for null terminator
+        }
+
+        // Convert to bytes
+        payload_size_data = (payload_size_bits + 7) / 8;
+
+        break;
+      }
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_SELECTION:{
+        // dscs_id (8 bits) + dscs_verification_substream_id (8 bits)
+        payload_size_data = 2;
+        break;
+      }
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION:{
+        GstH274DigitallySignedContentVerification *dsc_ver =
+            &msg->payload.dsc_verification;
+
+        // dscv_id (8 bits) + dscv_verification_substream_id (8 bits)
+        // + dscv_signature_length_in_octets_minus1 (24 bits) + dscv_signature
+        payload_size_data =
+            2 + 3 + dsc_ver->signature_length_in_octets_minus1 + 1;
+
+        // If verification_substream_id == 0, add 1 byte for the 1-bit flag + padding
+        if (dsc_ver->verification_substream_id == 0) {
+          payload_size_data += 1;
+          need_align = TRUE;
+        }
+
+        break;
+      }
       default:
         GST_FIXME ("Unsupported SEI type %d", msg->payloadType);
         continue;
+    }
+
+    if (!nal_header_written) {
+      guint nal_unit_type = (GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION
+          == msg->payloadType) ?
+          GST_H266_NAL_SUFFIX_SEI : GST_H266_NAL_PREFIX_SEI;
+
+      /* nal header */
+      /* forbidden_zero_bit */
+      WRITE_UINT8 (&nw, 0, 1);
+      /* nuh_reserved_zero_bit */
+      WRITE_UINT8 (&nw, 0, 1);
+      /* nuh_layer_id */
+      WRITE_UINT8 (&nw, layer_id, 6);
+      /* nal_unit_type */
+      WRITE_UINT8 (&nw, nal_unit_type, 5);
+      /* nuh_temporal_id_plus1 */
+      WRITE_UINT8 (&nw, temporal_id_plus1, 3);
+
+      nal_header_written = TRUE;
     }
 
     /* write payload type bytes */
@@ -6485,6 +6604,33 @@ gst_h266_create_sei_memory_internal (guint8 layer_id, guint8 temporal_id_plus1,
         if (!gst_h274_write_sei_user_data_unregistered (&nw,
                 &msg->payload.user_data_unregistered)) {
           GST_WARNING ("Failed to write \"Unregistered user data\"");
+          goto error;
+        }
+        have_written_data = TRUE;
+        break;
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_INITIALIZATION:
+        GST_DEBUG ("Writing \"Digitally Signed Content Initialization\" done");
+        if (!gst_h274_write_sei_dsci (&nw, &msg->payload.dsc_initialization)) {
+          GST_WARNING
+              ("Failed to write \"Digitally Signed Content Initialization\"");
+          goto error;
+        }
+        have_written_data = TRUE;
+        break;
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_SELECTION:
+        GST_DEBUG ("Writing \"Digitally Signed Content Selection\" done");
+        if (!gst_h274_write_sei_dscs (&nw, &msg->payload.dsc_selection)) {
+          GST_WARNING
+              ("Failed to write \"Digitally Signed Content Selection\"");
+          goto error;
+        }
+        have_written_data = TRUE;
+        break;
+      case GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION:
+        GST_DEBUG ("Writing \"Digitally Signed Content Verification\" done");
+        if (!gst_h274_write_sei_dscv (&nw, &msg->payload.dsc_verification)) {
+          GST_WARNING
+              ("Failed to write \"Digitally Signed Content Verification\"");
           goto error;
         }
         have_written_data = TRUE;
@@ -6689,15 +6835,27 @@ gst_h266_parser_insert_sei_internal (GstH266Parser * parser,
     new_mem = gst_memory_ref (sei);
   }
 
-  /* insert sei */
-  gst_buffer_append_memory (new_buffer, new_mem);
+  g_assert ((sei_nalu.type == GST_H266_NAL_PREFIX_SEI) ||
+      (sei_nalu.type == GST_H266_NAL_SUFFIX_SEI));
 
-  /* copy the rest */
-  if (!gst_buffer_copy_into (new_buffer, au,
-          GST_BUFFER_COPY_MEMORY, nalu.sc_offset, -1)) {
-    GST_ERROR ("Failed to copy buffer");
-    gst_clear_buffer (&new_buffer);
-    goto out;
+  if (sei_nalu.type != GST_H266_NAL_SUFFIX_SEI) {
+    /* insert prefix sei */
+    gst_buffer_append_memory (new_buffer, new_mem);
+    /* copy the rest */
+    if (!gst_buffer_copy_into (new_buffer, au, GST_BUFFER_COPY_MEMORY, 0, -1)) {
+      GST_ERROR ("Failed to copy buffer");
+      gst_clear_buffer (&new_buffer);
+      goto out;
+    }
+  } else {
+    /* copy the rest before slice */
+    if (!gst_buffer_copy_into (new_buffer, au, GST_BUFFER_COPY_MEMORY, 0, -1)) {
+      GST_ERROR ("Failed to copy buffer");
+      gst_clear_buffer (&new_buffer);
+      goto out;
+    }
+    /* insert suffix sei */
+    gst_buffer_append_memory (new_buffer, new_mem);
   }
 
 out:
@@ -6785,22 +6943,24 @@ gst_h266_sei_copy (GstH266SEIMessage * dst_sei,
   *dst_sei = *src_sei;
 
   if (dst_sei->payloadType == GST_H266_SEI_REGISTERED_USER_DATA) {
-    GstH274RegisteredUserData *dst_rud = &dst_sei->payload.registered_user_data;
-    const GstH274RegisteredUserData *src_rud =
-        &src_sei->payload.registered_user_data;
-
-    if (src_rud->size) {
-      dst_rud->data = g_memdup2 (src_rud->data, src_rud->size);
-    }
+    gst_h274_user_data_registered_copy (&dst_sei->payload.registered_user_data,
+        &src_sei->payload.registered_user_data);
   } else if (dst_sei->payloadType == GST_H266_SEI_USER_DATA_UNREGISTERED) {
-    GstH274UserDataUnregistered *dst_udu =
-        &dst_sei->payload.user_data_unregistered;
-    const GstH274UserDataUnregistered *src_udu =
-        &src_sei->payload.user_data_unregistered;
-
-    if (src_udu->size) {
-      dst_udu->data = g_memdup2 (src_udu->data, src_udu->size);
-    }
+    gst_h274_user_data_unregistered_copy (&dst_sei->
+        payload.user_data_unregistered,
+        &src_sei->payload.user_data_unregistered);
+  } else if (dst_sei->payloadType ==
+      GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_INITIALIZATION) {
+    gst_h274_dsc_initialization_copy (&dst_sei->payload.dsc_initialization,
+        &src_sei->payload.dsc_initialization);
+  } else if (dst_sei->payloadType ==
+      GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_SELECTION) {
+    gst_h274_dsc_selection_copy (&dst_sei->payload.dsc_selection,
+        &src_sei->payload.dsc_selection);
+  } else if (dst_sei->payloadType ==
+      GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION) {
+    gst_h274_dsc_verification_copy (&dst_sei->payload.dsc_verification,
+        &src_sei->payload.dsc_verification);
   } else {
     GST_FIXME ("Unsupported SEI type");
     return FALSE;
@@ -6826,6 +6986,15 @@ gst_h266_sei_free (GstH266SEIMessage * sei)
     gst_h274_user_data_registered_free (&sei->payload.registered_user_data);
   } else if (sei->payloadType == GST_H266_SEI_USER_DATA_UNREGISTERED) {
     gst_h274_user_data_unregistered_free (&sei->payload.user_data_unregistered);
+  } else if (sei->payloadType ==
+      GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_INITIALIZATION) {
+    gst_h274_dsc_initialization_free (&sei->payload.dsc_initialization);
+  } else if (sei->payloadType ==
+      GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_SELECTION) {
+    gst_h274_dsc_selection_free (&sei->payload.dsc_selection);
+  } else if (sei->payloadType ==
+      GST_H266_SEI_DIGITALLY_SIGNED_CONTENT_VERIFICATION) {
+    gst_h274_dsc_verification_free (&sei->payload.dsc_verification);
   } else {
     GST_FIXME ("Unsupported SEI type");
   }
