@@ -86,7 +86,50 @@ GstH274ParserResult gst_h274_parser_parse_registered_user_data (GstH274Registere
 GST_CODEC_PARSERS_API
 GstH274ParserResult gst_h274_parser_parse_user_data_unregistered (GstH274UserDataUnregistered * udu, NalReader * nr, guint payload_size);
 
-/** 
+/**
+ * gst_h274_parser_parse_dsci:
+ * @dsc_init: #GstH274DigitallySignedContentInitialization structure to hold parsed digitally signed content initialization data
+ * @nr: a NalReader to read from
+ * @payload_size: size of the payload in bytes
+ * 
+ * Parse digitally signed content initialization SEI message
+ *
+ * Returns: #GstH274ParserResult
+ *
+ * Since: 1.30
+ */
+GST_CODEC_PARSERS_API
+GstH274ParserResult gst_h274_parser_parse_dsci (GstH274DigitallySignedContentInitialization * dsc_init, NalReader * nr, guint payload_size); 
+
+/**
+ * gst_h274_parser_parse_dscs:
+ * @dsc_sel: #GstH274DigitallySignedContentSelection structure to hold parsed digitally signed content selection data
+ * @nr: a NalReader to read from
+ * 
+ * Parse digitally signed content selection SEI message
+ *
+ * Returns: #GstH274ParserResult
+ *
+ * Since: 1.30
+ */
+GST_CODEC_PARSERS_API
+GstH274ParserResult gst_h274_parser_parse_dscs (GstH274DigitallySignedContentSelection * dsc_sel, NalReader * nr);
+
+/**
+ * gst_h274_parser_parse_dscv:
+ * @dsc_ver: #GstH274DigitallySignedContentVerification structure to hold parsed digitally signed content verification data
+ * @nr: a NalReader to read from
+ * 
+ * Parse digitally signed content verification SEI message
+ *
+ * Returns: #GstH274ParserResult
+ *
+ * Since: 1.30
+ */
+GST_CODEC_PARSERS_API
+GstH274ParserResult gst_h274_parser_parse_dscv (GstH274DigitallySignedContentVerification * dsc_ver, NalReader * nr);
+
+/**
  * gst_h274_write_sei_registered_user_data:
  * @nw: a NalWriter to write to
  * @rud: #GstH274RegisteredUserData structure holding registered user data to write
@@ -113,3 +156,46 @@ gboolean gst_h274_write_sei_registered_user_data (NalWriter * nw, GstH274Registe
  */
 GST_CODEC_PARSERS_API
 gboolean gst_h274_write_sei_user_data_unregistered (NalWriter * nw, GstH274UserDataUnregistered * udu);
+
+/** 
+ * gst_h274_write_sei_dsci:
+ * @nw: a NalWriter to write to
+ * @dsc_init: #GstH274DigitallySignedContentInitialization structure holding digitally signed content initialization data to write
+ * 
+ * Write digitally signed content initialization SEI message
+ *
+ * Returns: %TRUE if successful, %FALSE otherwise
+ *
+ * Since: 1.30
+ */
+GST_CODEC_PARSERS_API
+gboolean gst_h274_write_sei_dsci (NalWriter * nw, GstH274DigitallySignedContentInitialization * dsc_init);
+
+/** 
+ * gst_h274_write_sei_dscs:
+ * @nw: a NalWriter to write to
+ * @dsc_sel: #GstH274DigitallySignedContentSelection structure holding digitally signed content selection data to write
+ * 
+ * Write digitally signed content selection SEI message
+ *
+ * Returns: %TRUE if successful, %FALSE otherwise
+ *
+ * Since: 1.30
+ */
+GST_CODEC_PARSERS_API
+gboolean gst_h274_write_sei_dscs (NalWriter * nw, GstH274DigitallySignedContentSelection * dsc_sel);
+
+/** 
+ * gst_h274_write_sei_dscv:
+ * @nw: a NalWriter to write to
+ * @dsc_ver: #GstH274DigitallySignedContentVerification structure holding digitally signed content verification data to write
+ * 
+ * Write digitally signed content verification SEI message
+ *
+ * Returns: %TRUE if successful, %FALSE otherwise
+ *
+ * Since: 1.30
+ */
+GST_CODEC_PARSERS_API
+gboolean gst_h274_write_sei_dscv (NalWriter * nw, GstH274DigitallySignedContentVerification * dsc_ver);
+
