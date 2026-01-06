@@ -29,7 +29,12 @@
 G_BEGIN_DECLS
 
 #define GST_TYPE_AMC_SURFACE_TEXTURE_JNI gst_amc_surface_texture_jni_get_type ()
-G_DECLARE_FINAL_TYPE (GstAmcSurfaceTextureJNI, gst_amc_surface_texture_jni, GST, AMC_SURFACE_TEXTURE_JNI, GstAmcSurfaceTexture)
+G_DECLARE_DERIVABLE_TYPE (GstAmcSurfaceTextureJNI, gst_amc_surface_texture_jni, GST, AMC_SURFACE_TEXTURE_JNI, GstAmcSurfaceTexture)
+
+struct _GstAmcSurfaceTextureJNIClass
+{
+  GstAmcSurfaceTextureClass parent_class;
+};
 
 GstAmcSurfaceTextureJNI * gst_amc_surface_texture_jni_new (GError ** err);
 
