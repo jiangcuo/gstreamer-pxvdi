@@ -1760,11 +1760,22 @@ create_element_name (gboolean video, gboolean encoder, const gchar * codec_name)
 
 #undef PREFIX_LEN
 
+typedef struct
+{
+  char *name;
+  guint rank;
+  GType type;
+  gboolean is_video;
+  const GstAmcCodecInfo *info;
+} GstAmcPluginFeature;
+
 static gboolean
 register_codecs (GstPlugin * plugin)
 {
   gboolean ret = TRUE;
   GList *l;
+  gboolean have_primary_video_decoder = FALSE;
+  GPtrArray *features = g_ptr_array_new ();
 
   GST_INFO ("Registering plugins");
 
@@ -1780,6 +1791,7 @@ register_codecs (GstPlugin * plugin)
       GType type, subtype;
       gchar *type_name, *element_name;
       guint rank;
+      GstAmcPluginFeature *feature;
       GstAmcCodecType *codec_type = &codec_info->supported_types[i];
 
       if (g_str_has_prefix (codec_type->mime, "audio/")) {
@@ -1835,6 +1847,7 @@ register_codecs (GstPlugin * plugin)
         switch (codec_info->accel) {
           case AMC_CODEC_ACCEL_IS_HW:
             rank = GST_RANK_PRIMARY + 1;
+            have_primary_video_decoder = TRUE;
             break;
           case AMC_CODEC_ACCEL_IS_SW:
             rank = GST_RANK_MARGINAL;
@@ -1871,6 +1884,7 @@ register_codecs (GstPlugin * plugin)
                 (g_str_has_suffix (codec_info->name, "decoder") ||
                     g_str_has_suffix (codec_info->name, "encoder"))) {
               rank = GST_RANK_PRIMARY + 1;
+              have_primary_video_decoder = TRUE;
             } else {
               rank = GST_RANK_MARGINAL;
             }
@@ -1909,13 +1923,37 @@ register_codecs (GstPlugin * plugin)
         }
       }
 
-      ret |= gst_element_register (plugin, element_name, rank, subtype);
-      g_free (element_name);
-
-      GST_INFO ("Registered %s codec '%s' with rank %u",
-          gst_amc_accel_to_string (codec_info->accel), codec_info->name, rank);
+      feature = g_new (GstAmcPluginFeature, 1);
+      feature->name = element_name;
+      feature->rank = rank;
+      feature->type = subtype;
+      feature->is_video = is_video;
+      feature->info = codec_info;
+      g_ptr_array_add (features, feature);
     }
   }
+
+  for (int i = 0; i < features->len; i++) {
+    GstCaps *caps = NULL;
+    GstAmcPluginFeature *feature = g_ptr_array_index (features, i);
+
+    /* If we didn't find any PRIMARY rank video decoders, enable lower-ranked
+     * video decoders as PRIMARY, so that we have *some* decoders
+     * auto-pluggable */
+    if (!have_primary_video_decoder && feature->is_video) {
+      gst_amc_codec_info_to_caps (feature->info, &caps, NULL);
+      feature->rank = GST_RANK_PRIMARY;
+    }
+
+    ret |=
+        gst_element_register (plugin, feature->name, feature->rank,
+        feature->type);
+    GST_INFO ("Registered element %s for %s codec %s with rank %u and caps %"
+        GST_PTR_FORMAT, feature->name, gst_amc_accel_to_string
+        (feature->info->accel), feature->info->name, feature->rank, caps);
+    g_free (feature->name);
+  }
+  g_ptr_array_free (features, TRUE);
 
   return ret;
 }
