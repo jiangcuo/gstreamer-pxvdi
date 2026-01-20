@@ -1,0 +1,4 @@
+[wrap-git]
+directory=libcss
+url=https://github.com/collabora/libcss.git
+revision=meson

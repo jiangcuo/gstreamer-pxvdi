@@ -132,6 +132,38 @@ typedef enum {
     GST_BASE_TEXT_OVERLAY_SCALE_MODE_USER
 } GstBaseTextOverlayScaleMode;
 
+typedef struct {
+  gchar *cue_align; /* e.g., "middle", "start", "end" */
+  gchar *align;
+  gchar *vertical; /* vertical text setting */
+  gfloat region_width; /* e.g., 50.0 (percentage) */
+  gint region_lines; /* e.g., 3 */
+  gfloat regionanchor_x; /* e.g., 50.0 (percentage) */
+  gfloat regionanchor_y; /* e.g., 100.0 (percentage) */
+  gfloat viewportanchor_x; /* e.g., 50.0 (percentage) */
+  gfloat viewportanchor_y; /* e.g., 90.0 (percentage) */
+  gchar *scroll; /* e.g., "none", "up" */
+  gboolean valid; /* Whether the attributes are valid */
+  gchar *cue_id; /* Unique ID for the cue */
+  guint counter; /* Monotonically increasing counter from WebVTT comment */
+  GstClockTime end_time; /* End time from WebVTT comment in nanoseconds */
+} GstBaseTextOverlayWebVTTAttributes;
+
+typedef struct
+{
+  GstBaseTextOverlayWebVTTAttributes attrs;
+  gchar* pango_markup;
+  GstBuffer* text_image;
+  PangoRectangle ink_rect;
+  PangoRectangle logical_rect;
+  gint text_width;
+  gint text_height;
+  gint text_x;
+  gint text_y;
+  GstClockTime start_time; /* Start time for scrolling calculations */
+  gboolean need_render; /* Flag to indicate if span needs re-rendering */
+} GstBaseTextOverlayTextSpan;
+
 /**
  * GstBaseTextOverlay:
  *
@@ -197,7 +229,11 @@ struct _GstBaseTextOverlay {
     gboolean                 alt_render;
 
     /* text pad format */
-    gboolean                 have_pango_markup;
+    gboolean have_pango_markup;
+    GList* text_spans; /* List of GstBaseTextOverlayTextSpan */
+    GList *prev_text_spans; /* Previous text spans for comparison */
+    GstVideoOverlayComposition *prev_composition; /* Previous composition */
+
 
     /* rendering state */
     gboolean                 need_render;
@@ -231,6 +267,10 @@ struct _GstBaseTextOverlay {
 
     gboolean                    attach_compo_to_buffer;
     GstVideoOverlayComposition *composition;
+    GHashTable              *span_compositions; /* Map of span index to GstVideoOverlayComposition */
+    gdouble scroll_offset_y; /* Current vertical scroll offset in pixels */
+    gdouble scroll_speed; /* Pixels per second for scrolling */
+    GstClockTime last_frame_time; /* Timestamp of last rendered frame */
 };
 
 struct _GstBaseTextOverlayClass {
