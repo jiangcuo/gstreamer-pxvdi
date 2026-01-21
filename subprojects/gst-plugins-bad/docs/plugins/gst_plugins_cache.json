@@ -9117,7 +9117,7 @@
                         "construct": false,
                         "construct-only": false,
                         "controllable": false,
-                        "default": "unregistered+cc",
+                        "default": "dsc+unregistered+cc",
                         "mutable": "null",
                         "readable": true,
                         "type": "GstCodecSEIInsertType",
@@ -9223,7 +9223,86 @@
                         "construct": false,
                         "construct-only": false,
                         "controllable": false,
-                        "default": "unregistered+cc",
+                        "default": "dsc+unregistered+cc",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "GstCodecSEIInsertType",
+                        "writable": true
+                    }
+                },
+                "rank": "none"
+            },
+            "h266ccinserter": {
+                "author": "Diego Nieto <dnieto@fluendo.com>",
+                "description": "Insert closed caption SEI messages into H.266 streams",
+                "hierarchy": [
+                    "GstH266CCInserter",
+                    "GstCodecSEIInserter",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "klass": "Codec/Video/Filter",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-h266:\n      alignment: au\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "video/x-h266:\n      alignment: au\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "rank": "none"
+            },
+            "h266seiinserter": {
+                "author": "Diego Nieto <dnieto@fluendo.com>",
+                "description": "Insert SEI messages into H.266 streams",
+                "hierarchy": [
+                    "GstH266SEIInserter",
+                    "GstH266CCInserter",
+                    "GstCodecSEIInserter",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "klass": "Codec/Video/Filter",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-h266:\n      alignment: au\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "video/x-h266:\n      alignment: au\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "properties": {
+                    "remove-sei-unregistered-meta": {
+                        "blurb": "Remove SEI unregistered user data meta from outgoing video buffers",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "false",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "gboolean",
+                        "writable": true
+                    },
+                    "sei-types": {
+                        "blurb": "Which SEI message types to insert",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "dsc+unregistered+cc",
                         "mutable": "null",
                         "readable": true,
                         "type": "GstCodecSEIInsertType",
@@ -9444,6 +9523,11 @@
                         "desc": "Unregistered user data",
                         "name": "unregistered",
                         "value": "0x00000002"
+                    },
+                    {
+                        "desc": "Digitally Signed Content",
+                        "name": "dsc",
+                        "value": "0x0000001c"
                     }
                 ]
             },
