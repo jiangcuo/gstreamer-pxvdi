@@ -5956,6 +5956,20 @@
                         "readable": true,
                         "type": "gchararray",
                         "writable": true
+                    },
+                    "sample-rate": {
+                        "blurb": "Sample rate for output",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "48000",
+                        "max": "2147483647",
+                        "min": "0",
+                        "mutable": "ready",
+                        "readable": true,
+                        "type": "guint",
+                        "writable": true
                     }
                 },
                 "rank": "secondary"
@@ -6042,6 +6056,20 @@
                         "mutable": "ready",
                         "readable": true,
                         "type": "gboolean",
+                        "writable": true
+                    },
+                    "sample-rate": {
+                        "blurb": "Sample rate for input",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "48000",
+                        "max": "2147483647",
+                        "min": "0",
+                        "mutable": "ready",
+                        "readable": true,
+                        "type": "guint",
                         "writable": true
                     }
                 },
