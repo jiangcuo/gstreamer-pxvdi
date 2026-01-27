@@ -513,20 +513,18 @@ scan_codecs (GstPlugin * plugin)
         gst_structure_set_value (sts, "profile-levels", &tmparr);
 
         g_value_init (&stv, GST_TYPE_STRUCTURE);
-        gst_value_set_structure (&stv, sts);
+        gst_value_take_structure (&stv, sts);
         gst_value_array_append_value (&starr, &stv);
         g_value_unset (&tmparr);
-        gst_structure_free (sts);
       }
 
       gst_structure_set_value (cs, "supported-types", &starr);
       g_value_unset (&starr);
 
       g_value_init (&cv, GST_TYPE_STRUCTURE);
-      gst_value_set_structure (&cv, cs);
+      gst_value_take_structure (&cv, cs);
       gst_value_array_append_value (&arr, &cv);
       g_value_unset (&cv);
-      gst_structure_free (cs);
     }
 
     gst_structure_set_value (new_cache_data, "codecs", &arr);
