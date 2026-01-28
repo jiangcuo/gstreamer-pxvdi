@@ -18,6 +18,8 @@
  */
 
 #include "vtutil.h"
+#include <VideoToolbox/VideoToolbox.h>
+#include <dlfcn.h>
 
 gchar *
 gst_vtutil_object_to_string (CFTypeRef obj)
@@ -158,4 +160,40 @@ gst_vtutil_caps_append_video_format (GstCaps * caps, const char *vfmt)
 
   gst_structure_set_list (s, "format", arr);
   return caps;
+}
+
+typedef void (*VTRegisterSupplementalVideoDecoderIfAvailableFunc)
+  (CMVideoCodecType codecType);
+
+gboolean
+gst_vtutil_register_supplemental_decoder (CMVideoCodecType codec_type)
+{
+  GST_INFO ("Registering supplemental VideoToolbox decoder: %"
+      GST_FOURCC_FORMAT, GST_FOURCC_ARGS (GUINT32_FROM_BE (codec_type)));
+
+#if !defined(HAVE_IOS) || (defined(__IPHONE_OS_VERSION_MAX_ALLOWED) && __IPHONE_OS_VERSION_MAX_ALLOWED >= 260200)
+  if (__builtin_available (macos 11.0, ios 26.2, *)) {
+    GST_INFO ("Registering supplemental VideoToolbox decoder by direct call");
+    VTRegisterSupplementalVideoDecoderIfAvailable (codec_type);
+    return TRUE;
+  }
+#else
+  /* FIXME: Temporary measure until Xcode on CI has a SDK version that has the
+   * variant that introduces VTRegisterSupplementalVideoDecoderIfAvailable on
+   * iOS 26.2.
+   */
+  VTRegisterSupplementalVideoDecoderIfAvailableFunc func =
+      (VTRegisterSupplementalVideoDecoderIfAvailableFunc)
+      dlsym (RTLD_DEFAULT, "VTRegisterSupplementalVideoDecoderIfAvailable");
+
+  if (func != NULL) {
+    GST_INFO ("Registering supplemental VideoToolbox decoder by symbolic call");
+    func (codec_type);
+    return TRUE;
+  }
+#endif
+
+  GST_INFO ("Supplemental decoder registration not available: %"
+      GST_FOURCC_FORMAT, GST_FOURCC_ARGS (GUINT32_FROM_BE (codec_type)));
+  return FALSE;
 }
