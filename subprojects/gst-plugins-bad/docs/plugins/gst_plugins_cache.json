@@ -9565,6 +9565,36 @@
                 },
                 "rank": "none"
             },
+            "h266alphadecodebin": {
+                "author": "Diego Nieto <dnieto@fluendo.com>",
+                "description": "Wrapper bin to decode H266 with alpha stream.",
+                "hierarchy": [
+                    "GstH266AlphaDecodeBin",
+                    "GstAlphaDecodeBin",
+                    "GstBin",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "interfaces": [
+                    "GstChildProxy"
+                ],
+                "klass": "Codec/Decoder/Video",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-h266:\n    codec-alpha: true\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "ANY",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "rank": "primary + 10"
+            },
             "vp8alphadecodebin": {
                 "author": "Nicolas Dufresne <nicolas.dufresne@collabora.com>",
                 "description": "Wrapper bin to decode VP8 with alpha stream.",
