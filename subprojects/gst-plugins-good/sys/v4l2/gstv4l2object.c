@@ -5782,7 +5782,6 @@ gst_v4l2_object_match_buffer_layout_from_struct (GstV4l2Object * obj,
     GST_WARNING_OBJECT (obj->dbg_obj,
         "Requested buffer size (%d) doesn't match video info size (%"
         G_GSIZE_FORMAT ")", buffer_size, GST_VIDEO_INFO_SIZE (&info));
-    return FALSE;
   }
 
   GST_DEBUG_OBJECT (obj->dbg_obj,
@@ -6154,7 +6153,8 @@ gst_v4l2_object_propose_allocation (GstV4l2Object * obj, GstQuery * query)
    * between aligned size and actual size as extra padding to the upstream
    * element */
   if (V4L2_TYPE_IS_MULTIPLANAR (obj->type)) {
-    /* FIXME */
+    for (guint i = 0; i < obj->format.fmt.pix_mp.num_planes; i++)
+      aligned_size += obj->format.fmt.pix_mp.plane_fmt[i].sizeimage;
   } else {
     aligned_size = obj->format.fmt.pix.sizeimage;
   }
