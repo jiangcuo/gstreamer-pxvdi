@@ -9049,10 +9049,10 @@
             },
             "h264ccinserter": {
                 "author": "Seungha Yang <seungha@centricular.com>",
-                "description": "Insert closed caption data to H.264 streams",
+                "description": "Insert closed caption SEI messages into H.264 streams",
                 "hierarchy": [
                     "GstH264CCInserter",
-                    "GstCodecCCInserter",
+                    "GstCodecSEIInserter",
                     "GstElement",
                     "GstObject",
                     "GInitiallyUnowned",
@@ -9069,6 +9069,59 @@
                         "caps": "video/x-h264:\n      alignment: au\n",
                         "direction": "src",
                         "presence": "always"
+                    }
+                },
+                "rank": "none"
+            },
+            "h264seiinserter": {
+                "author": "Seungha Yang <seungha@centricular.com>",
+                "description": "Insert SEI messages into H.264 streams",
+                "hierarchy": [
+                    "GstH264SEIInserter",
+                    "GstH264CCInserter",
+                    "GstCodecSEIInserter",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "klass": "Codec/Video/Filter",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-h264:\n      alignment: au\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "video/x-h264:\n      alignment: au\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "properties": {
+                    "remove-sei-unregistered-meta": {
+                        "blurb": "Remove SEI unregistered user data meta from outgoing video buffers",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "false",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "gboolean",
+                        "writable": true
+                    },
+                    "sei-types": {
+                        "blurb": "Which SEI message types to insert",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "dsc+unregistered+cc",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "GstCodecSEIInsertType",
+                        "writable": true
                     }
                 },
                 "rank": "none"
@@ -9102,10 +9155,10 @@
             },
             "h265ccinserter": {
                 "author": "Seungha Yang <seungha@centricular.com>",
-                "description": "Insert closed caption data to H.265 streams",
+                "description": "Insert closed caption SEI messages into H.265 streams",
                 "hierarchy": [
                     "GstH265CCInserter",
-                    "GstCodecCCInserter",
+                    "GstCodecSEIInserter",
                     "GstElement",
                     "GstObject",
                     "GInitiallyUnowned",
@@ -9122,6 +9175,138 @@
                         "caps": "video/x-h265:\n      alignment: au\n",
                         "direction": "src",
                         "presence": "always"
+                    }
+                },
+                "rank": "none"
+            },
+            "h265seiinserter": {
+                "author": "Seungha Yang <seungha@centricular.com>",
+                "description": "Insert SEI messages into H.265 streams",
+                "hierarchy": [
+                    "GstH265SEIInserter",
+                    "GstH265CCInserter",
+                    "GstCodecSEIInserter",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "klass": "Codec/Video/Filter",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-h265:\n      alignment: au\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "video/x-h265:\n      alignment: au\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "properties": {
+                    "remove-sei-unregistered-meta": {
+                        "blurb": "Remove SEI unregistered user data meta from outgoing video buffers",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "false",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "gboolean",
+                        "writable": true
+                    },
+                    "sei-types": {
+                        "blurb": "Which SEI message types to insert",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "dsc+unregistered+cc",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "GstCodecSEIInsertType",
+                        "writable": true
+                    }
+                },
+                "rank": "none"
+            },
+            "h266ccinserter": {
+                "author": "Diego Nieto <dnieto@fluendo.com>",
+                "description": "Insert closed caption SEI messages into H.266 streams",
+                "hierarchy": [
+                    "GstH266CCInserter",
+                    "GstCodecSEIInserter",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "klass": "Codec/Video/Filter",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-h266:\n      alignment: au\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "video/x-h266:\n      alignment: au\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "rank": "none"
+            },
+            "h266seiinserter": {
+                "author": "Diego Nieto <dnieto@fluendo.com>",
+                "description": "Insert SEI messages into H.266 streams",
+                "hierarchy": [
+                    "GstH266SEIInserter",
+                    "GstH266CCInserter",
+                    "GstCodecSEIInserter",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "klass": "Codec/Video/Filter",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-h266:\n      alignment: au\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "video/x-h266:\n      alignment: au\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "properties": {
+                    "remove-sei-unregistered-meta": {
+                        "blurb": "Remove SEI unregistered user data meta from outgoing video buffers",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "false",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "gboolean",
+                        "writable": true
+                    },
+                    "sei-types": {
+                        "blurb": "Which SEI message types to insert",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "dsc+unregistered+cc",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "GstCodecSEIInsertType",
+                        "writable": true
                     }
                 },
                 "rank": "none"
@@ -9311,7 +9496,7 @@
                     }
                 ]
             },
-            "GstCodecCCInsertMetaOrder": {
+            "GstCodecSEIInsertMetaOrder": {
                 "kind": "enum",
                 "values": [
                     {
@@ -9326,9 +9511,29 @@
                     }
                 ]
             },
-            "GstCodecCCInserter": {
+            "GstCodecSEIInsertType": {
+                "kind": "flags",
+                "values": [
+                    {
+                        "desc": "Closed caption",
+                        "name": "cc",
+                        "value": "0x00000001"
+                    },
+                    {
+                        "desc": "Unregistered user data",
+                        "name": "unregistered",
+                        "value": "0x00000002"
+                    },
+                    {
+                        "desc": "Digitally Signed Content",
+                        "name": "dsc",
+                        "value": "0x0000001c"
+                    }
+                ]
+            },
+            "GstCodecSEIInserter": {
                 "hierarchy": [
-                    "GstCodecCCInserter",
+                    "GstCodecSEIInserter",
                     "GstElement",
                     "GstObject",
                     "GInitiallyUnowned",
@@ -9345,7 +9550,7 @@
                         "default": "decode (0)",
                         "mutable": "ready",
                         "readable": true,
-                        "type": "GstCodecCCInsertMetaOrder",
+                        "type": "GstCodecSEIInsertMetaOrder",
                         "writable": true
                     },
                     "remove-caption-meta": {
