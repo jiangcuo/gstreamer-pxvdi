@@ -1252,6 +1252,11 @@ gst_v4l2_video_dec_sink_event (GstVideoDecoder * decoder, GstEvent * event)
   switch (type) {
     case GST_EVENT_FLUSH_START:
       GST_DEBUG_OBJECT (self, "flush start");
+      /* Wait until the handle frame is finished */
+      GST_PAD_STREAM_LOCK (GST_VIDEO_DECODER_SINK_PAD (self));
+      GST_PAD_STREAM_UNLOCK (GST_VIDEO_DECODER_SINK_PAD (self));
+
+      GST_DEBUG_OBJECT (self, "object unlock");
       gst_v4l2_object_unlock (self->v4l2output);
       gst_v4l2_object_unlock (self->v4l2capture);
       break;
