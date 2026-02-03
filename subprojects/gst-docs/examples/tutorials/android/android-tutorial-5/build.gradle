@@ -55,7 +55,7 @@ android {
             path 'jni/CMakeLists.txt'
         }
     }
-    ndkVersion '25.2.9519653'
+    ndkVersion '27.3.13750724'
 
     namespace 'org.freedesktop.gstreamer.tutorials.tutorial_5'
 
