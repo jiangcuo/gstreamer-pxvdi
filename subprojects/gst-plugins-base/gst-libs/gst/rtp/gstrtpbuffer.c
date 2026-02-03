@@ -1385,12 +1385,13 @@ _get_extension_onebyte_header (const guint8 * pdata, guint len,
       break;
 
     read_id = GST_READ_UINT8 (pdata + offset) >> 4;
-    read_len = (GST_READ_UINT8 (pdata + offset) & 0x0F) + 1;
     offset += 1;
 
-    /* ID 0 means its padding, skip */
+    /* ID 0 means its padding (1 byte, no length field), skip */
     if (read_id == 0)
       continue;
+
+    read_len = (GST_READ_UINT8 (pdata + offset - 1) & 0x0F) + 1;
 
     /* ID 15 is special and means we should stop parsing */
     if (read_id == 15)
