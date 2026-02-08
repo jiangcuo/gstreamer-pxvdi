@@ -26,6 +26,8 @@
 
 #include "gstobjectdetectionoverlay.h"
 #include "gstsegmentationoverlay.h"
+#include "gstkeypointoverlay.h"
+
 
 /**
  * SECTION:plugin-analyticsoverlay
@@ -43,6 +45,7 @@ plugin_init (GstPlugin * plugin)
 
   ret |= GST_ELEMENT_REGISTER (objectdetectionoverlay, plugin);
   ret |= GST_ELEMENT_REGISTER (segmentationoverlay, plugin);
+  ret |= GST_ELEMENT_REGISTER (keypointoverlay, plugin);
 
   return ret;
 }
