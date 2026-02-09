@@ -74,7 +74,7 @@ struct _GstCodecSEIInserterClass
   GstElementClass parent_class;
 
   gboolean      (*start)         (GstCodecSEIInserter * inserter,
-                                  GstCodecSEIInsertMetaOrder meta_order);
+                                  gboolean need_reorder);
 
   gboolean      (*stop)          (GstCodecSEIInserter * inserter);
 
