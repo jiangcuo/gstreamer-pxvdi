@@ -1260,6 +1260,7 @@ gst_h264_parse_handle_frame_packetized (GstBaseParse * parse,
   const guint nl = h264parse->nal_length_size;
   GstMapInfo map;
   gsize parsed, left;
+  gboolean unset_discont = FALSE;
 
   if (nl < 1 || nl > 4) {
     GST_DEBUG_OBJECT (h264parse, "insufficient data to split input");
@@ -1307,6 +1308,15 @@ gst_h264_parse_handle_frame_packetized (GstBaseParse * parse,
         if (GST_BUFFER_FLAG_IS_SET (frame->buffer, GST_BUFFER_FLAG_MARKER))
           h264parse->marker = TRUE;
       }
+
+      /* If the input has a DISCONT flag, when splitting it into multiple
+       * buffers we have to unset it for all parts except the first one,
+       * since they are actually continuous */
+      if (unset_discont) {
+        GST_BUFFER_FLAG_UNSET (tmp_frame.buffer, GST_BUFFER_FLAG_DISCONT);
+        tmp_frame.flags &= ~GST_BUFFER_FLAG_DISCONT;
+      } else
+        unset_discont = TRUE;
 
       /* note we don't need to come up with a sub-buffer, since
        * subsequent code only considers input buffer's metadata.
