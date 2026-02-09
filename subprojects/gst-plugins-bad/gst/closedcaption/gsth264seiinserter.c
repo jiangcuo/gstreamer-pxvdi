@@ -93,7 +93,7 @@ static GstStaticPadTemplate srctemplate = GST_STATIC_PAD_TEMPLATE ("src",
 static void gst_h264_cc_inserter_finalize (GObject * object);
 
 static gboolean gst_h264_cc_inserter_start (GstCodecSEIInserter * inserter,
-    GstCodecSEIInsertMetaOrder meta_order);
+    gboolean need_reorder);
 static gboolean gst_h264_cc_inserter_stop (GstCodecSEIInserter * inserter);
 static gboolean gst_h264_cc_inserter_set_caps (GstCodecSEIInserter * inserter,
     GstCaps * caps, GstClockTime * latency);
@@ -166,12 +166,9 @@ gst_h264_cc_inserter_finalize (GObject * object)
 
 static gboolean
 gst_h264_cc_inserter_start (GstCodecSEIInserter * inserter,
-    GstCodecSEIInsertMetaOrder meta_order)
+    gboolean need_reorder)
 {
   GstH264CCInserter *self = GST_H264_CC_INSERTER (inserter);
-  gboolean need_reorder = FALSE;
-  if (meta_order == GST_CODEC_SEI_INSERT_META_ORDER_DISPLAY)
-    need_reorder = TRUE;
 
   self->reorder = gst_h264_reorder_new (need_reorder);
 
