@@ -200,43 +200,15 @@ The following tables define all supported caps fields.
 | generic-spec           | string         | Specification identifier (see below)               |
 | width                  | int            | Picture width in pixels                            |
 | height                 | int            | Picture height in pixels                           |
-| profile                | string         | Predefined format profile (see below)              |
-
-### Required Fields When Profile Is 0
-
-When profile is "gene" (fully generic), the following fields are required:
-
-| Field                  | Type           | Description                                        |
-|------------------------|----------------|----------------------------------------------------|
 | component-definition   | GstValueArray  | Component type definitions (see below)             |
 | components             | GstValueArray  | Per-component layout parameters (see below)        |
 | sampling-type          | uint           | Subsampling pattern (0=none, 1=4:2:2, 2=4:2:0, 3=4:1:1) |
 
-When profile is not "gene", these fields are omitted since they are fully
-determined by the profile (see ISO 23001-17 section 5.3, Table 5).
-
-Note: In caps, profile is represented as a string (four-character code or
-"gene"). Internally in GstGenericVideoParams, profile is stored as a uint32
-(0 for "gene", four-character codes encoded as uint32 e.g., 'rgb3' =
-0x72676233). The conversion is handled by gst_video_info_from_caps_extended()
-and gst_video_info_to_caps_extended().
 
 **generic-spec values:**
 - `"isobmff-uncv"` - ISO/IEC 23001-17 uncompressed video
 - `"mxf-377-1"` - MXF ST 377-1 Annex F/G descriptors
 - Additional values may be defined for future specifications
-
-**profile:**
-
-For `generic-spec=isobmff-uncv`, this corresponds to the profile field of
-the ISO 23001-17 UncompressedFrameConfigBox. The string "gene" indicates a
-fully generic format where the component-definition field is required.
-Other values are four-character codes (e.g., "rgb3", "i420", "v210")
-identifying predefined formats where the component-definition is implicit
-and determined by the profile (see ISO 23001-17 section 5.3, Table 5). For
-predefined profiles only the profile field will appear in the negotiation.
-For `generic-spec=mxf-377-1` the profile is always "gene" since MXF does
-not use the ISO 23001-17 profile mechanism.
 
 **component-definition array:**
 
