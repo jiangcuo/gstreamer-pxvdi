@@ -223,30 +223,41 @@ contains N entries:
 
 Note: In ISO 23001-17, user-defined component types (>= 0x8000) carry an
 associated `component_type_uri` string. For simplicity, component_type_uri
-is omitted from this representation.
+is omitted from this representation for the first version.
 
 When profile is not "gene", this field may be omitted (the definition is
 implicit from the profile). When profile is "gene", this field is required.
 
-**components array:**
+**components structure:**
 
-The components field is a GstValueArray containing groups of 4 uint values
+The components field is a GstValueArray containing a GstStructure with 4 fields
 per component in the frame configuration. For N components the array contains
 4*N entries. The component_index references an entry in the
 component-definition array:
 
-| Offset (per component) | Type | Description                                  |
-|------------------------|------|----------------------------------------------|
-| 0                      | uint | Component index into component-definition   |
-| 1                      | uint | Component bit depth                          |
-| 2                      | uint | Component format (0=unsigned int, 1=float IEEE 754, 2=complex float) |
-| 3                      | uint | Component alignment size in bytes (0=packed)  |
+Each entry in the components fields are GstStructure with the following 4
+fields: "index", "bit-depth", "format" and "align-size".
 
-### Optional Fields
+| Field Name | Type | Description |
+|------------|------|-------------|
+| "index"    | uint | Component index into component-definition |
+| "depth" | uint | Component bit depth |
+| "format"   | string | Component format |
+| "size" | uint | Component alignment size in bytes (0=packed)|
+
+
+| Index | Type | Description                                  |
+|------------------------|------|----------------------------------------------|
+| 0                      | GstStructure | {"index"=(uint)i-0, "depth"=(uint)depth-0, "format"=(string)format-0, "size"=(uint)size-0}   |
+| 1                      | GstStructure | {"index"=(uint)i-1, "depth"=(uint)depth-1, "format"=(string)format-1, "size"=(uint)size-1}   |
+| ...                      | GstStructure | {"index"=(uint)i-n, "depth"=(uint)depth-n, "format"=(string)format-n, "size"=(uint)size-n}   |
+| N                      | GstStructure | {"index"=(uint)i-N, "depth"=(uint)depth-N, "format"=(string)format-N, "size"=(uint)size-N}   |
+
+
+### Other Fields
 
 | Field                      | Type    | Default           | Description                       |
 |----------------------------|---------|-------------------|-----------------------------------|
-| version                    | uint    | 0                 | UncompressedFrameConfigBox version (ISO 23001-17) |
 | interleave-type            | uint    | 0 (component)     | Component interleaving mode (see Table 4 in ISO 23001-17: 0=component, 1=pixel, 2=mixed, 3=row, 4=tile-component, 5=multi-Y pixel) |
 | block-size                 | uint    | 0                 | Block alignment in bytes          |
 | components-little-endian   | boolean | false             | Multi-byte component endianness   |
@@ -254,7 +265,7 @@ component-definition array:
 | row-align-size             | uint    | 0                 | Row alignment in bytes            |
 | num-tile-cols              | uint    | 1                 | Tile columns                      |
 | num-tile-rows              | uint    | 1                 | Tile rows                         |
-| color-siting               | uint    | 0 (cosited)       | Chroma sample siting              |
+
 
 ### Examples
 
@@ -268,7 +279,13 @@ are implicit from the profile.
 ```
 video/x-raw, format=GENERIC,
              generic-spec=(string)"isobmff-uncv",
-             profile=(string)rgb3
+             component-definition=<(uint)4, (uint)5, (uint)6>,
+             components=<(uint)0, (uint)8, (uint)0, (uint)0,
+                         (uint)1, (uint)8, (uint)0, (uint)0,
+                         (uint)2, (uint)8, (uint)0, (uint)0>,
+             sampling-type=(uint)0,
+             interleave-type=(uint)1
+
 ```
 
 **Profile 0 (fully generic) - 10-bit YCbCr 4:4:4 planar:**
@@ -281,7 +298,6 @@ predefined profile, so profile="gene" and component-definition is required.
 ```
 video/x-raw, format=GENERIC,
              generic-spec=(string)"isobmff-uncv",
-             profile=(string)gene,
              component-definition=<(uint)1, (uint)2, (uint)3>,
              components=<(uint)0, (uint)10, (uint)0, (uint)0,
                          (uint)1, (uint)10, (uint)0, (uint)0,
