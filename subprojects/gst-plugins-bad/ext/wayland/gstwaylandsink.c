@@ -557,6 +557,7 @@ gst_wayland_sink_change_state (GstElement * element, GstStateChange transition)
         }
       }
 
+      gst_wl_display_force_release_buffers (self->display);
       break;
     case GST_STATE_CHANGE_READY_TO_NULL:
       g_mutex_lock (&self->display_lock);
