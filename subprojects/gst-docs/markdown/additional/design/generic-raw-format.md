@@ -97,19 +97,13 @@ intrinsics; they are closer to colorimetry metadata that GStreamer handles
 separately in GstVideoColorimetry.
 
 The unified internal structure captures the superset of parameters:
-- Profile (ISO 23001-17: four-character code identifying a predefined format,
-  "gene" for generic; Pre-defined profile are not applicable for MXF which uses its own descriptor types) but "gene" (profile=0) will be used to describe MXF formats
-- Version (ISO 23001-17: UncompressedFrameConfigBox version)
-- Component definition: array of component_type values, each optionally extended
-  by a component_type_uri for user-defined types (>= 0x8000). When profile
-  is a predefined code (e.g., "rgb3", "i420", "v210"), the component definition is implicit
-  and fully determined by the profile (see ISO 23001-17 section 5.3).
+- Component definition: array of component_type values.
 - Per-component array: (component_index, bit_depth, component_format, align_size).
   These reference entries in the component definition by index.
 - Sampling type / subsampling ratios
-- Color siting
 - Interleave type
-- Endianness
+- block_size
+- flags: component endianness, block padding lsb, block endianness, block reversed
 - Pixel size, row alignment
 - Tiling (optional)
 
@@ -131,42 +125,43 @@ fields (multiview_mode, multiview_flags, field_order) with a
 `gpointer _gst_reserved[GST_PADDING]` array where GST_PADDING is 4. Since the
 three enum fields occupy the first three pointer-sized slots of the union, only
 the last slot (`_gst_reserved[3]`) remains available. We use this last slot to
-store a pointer to a GstStructure that serves as a general-purpose extension
-point for GstVideoInfo.
+store a pointer to a GstNamedValue, wrapped in a GstMiniObject to have
+refcounting, that serves as a general-purpose extension point for GstVideoInfo.
+This new type could be called GstNamedValue.
 
 While the current foreseen use case is supporting GENERIC format parameters, this
 extension mechanism is not tied exclusively to the GENERIC format. Future
-non-GENERIC extensions can reuse the same GstStructure with different namespaced
+non-GENERIC extensions can reuse the same GstNamedValue with different namespaced
 keys.
 
 **Storage:**
-- `_gst_reserved[3]` (the last available slot in the union) stores a GstStructure
-- The GstStructure uses namespace keys to avoid conflicts between extensions
+- `_gst_reserved[3]` (the last available slot in the union) stores a GstNamedValue
+- The GstNamedValue uses namespace keys to avoid conflicts between extensions
 - For GENERIC formats: "generic:params" holds a GstGenericVideoParams GBoxed
 - Container-specific metadata uses separate keys (e.g., "mxf:signal-levels")
 - Future non-GENERIC extensions can add keys without conflicting
 
-The extension GstStructure is reference-counted. Multiple GstVideoInfo
-instances may share the same GstStructure through refcounting when the
+The extension GstNamedValue is reference-counted. Multiple GstVideoInfo
+instances may share the same instance through refcounting when the
 extensions are not modified. Since format parameters
 do not change after negotiation, shared references are the common case.
 
 ```
-+--------------------------------+            +--------------------------+
-| formats: GstVideoFormatInfo    |            | inst: GstVideoInfo       |
-+================================+            +==========================+
-| ...                            |            | interlace_mode           |
-+--------------------------------+            +--------------------------+
-| v for GST_VIDEO_FORMAT_GENERIC *<-----------* finfo                    |
-+--------------------------------+            +--------------------------+
-                                              |                          |
-+--------------------------------+     /------* extensions: *GstStructure|
-|inst: GstStructure              *<---/       +--------------------------+
++--------------------------------+            +---------------------------+
+| formats: GstVideoFormatInfo    |            | inst: GstVideoInfo        |
++================================+            +===========================+
+| ...                            |            | interlace_mode            |
++--------------------------------+            +---------------------------+
+| v for GST_VIDEO_FORMAT_GENERIC *<-----------* finfo                     |
++--------------------------------+            +---------------------------+
+                                              |                           |
++--------------------------------+     /------* extensions: *GstNamedValue|
+|inst: GstNamedValue             *<---/       +---------------------------+
 +================================+
 |                                |
 |"generic:params": GBoxed        *---------->+------------------------------+
 +--------------------------------+           | inst: GstGenericVideoParams  |
-|"mxf:signal-levels": GBoxed    *---\         | (GBoxed type, unified)       |
+|"mxf:signal-levels": GBoxed    *---\         | (GBoxed type, unified)      |
 +--------------------------------+  |        +==============================+
                                     |        | profile                      |
                                     |        +------------------------------+
@@ -329,9 +324,9 @@ video/x-raw, format=GENERIC,
 
 **gst_video_info_get_extensions()**
 ```c
-const GstStructure * gst_video_info_get_extensions (const GstVideoInfo *info);
+const GstNamedValue * gst_video_info_get_extensions (const GstVideoInfo *info);
 ```
-Returns the extensions GstStructure from a GstVideoInfo, or NULL if no
+Returns the extensions GstNamedValue from a GstVideoInfo, or NULL if no
 extensions are present. The returned structure is owned by the GstVideoInfo
 and must not be freed by the caller. This accessor keeps the internal storage
 mechanism opaque, allowing future changes without API breaks.
@@ -344,14 +339,14 @@ gst_video_info_get_generic_params (const GstVideoInfo *info);
 Convenience accessor that returns the unified GENERIC format parameters from
 a GstVideoInfo, or NULL if the format is not GENERIC or the extensions are not
 present. Equivalent to looking up "generic:params" in the extensions
-GstStructure and extracting the GBoxed value.
+GstNamedValue and extracting the GBoxed value.
 
 **gst_video_info_clear()**
 ```c
 void gst_video_info_clear (GstVideoInfo *info);
 ```
 Clears a GstVideoInfo structure, releasing any associated resources. When
-extensions are present, unrefs the extensions GstStructure. Should be called
+extensions are present, unrefs the extensions GstNamedValue. Should be called
 on stack-allocated GstVideoInfo to clean up internal resources. Safe to call
 on GstVideoInfo without extensions.
 
@@ -386,7 +381,7 @@ gboolean gst_video_format_generic_pack (const GstVideoFormatInfo *info,
                                         gpointer data, gint stride,
                                         GstVideoChromaSite chroma_site,
                                         gint y, gint width,
-                                        const GstStructure *extensions);
+                                        const GstNamedValue *extensions);
 
 gboolean gst_video_format_generic_unpack (const GstVideoFormatInfo *info,
                                           GstVideoPackFlags flags,
@@ -394,10 +389,10 @@ gboolean gst_video_format_generic_unpack (const GstVideoFormatInfo *info,
                                           const gpointer data, gint stride,
                                           GstVideoChromaSite chroma_site,
                                           gint y, gint width,
-                                          const GstStructure *extensions);
+                                          const GstNamedValue *extensions);
 ```
 Convert between generic format and a canonical unpacked format. The
-`extensions` parameter is the GstStructure obtained from
+`extensions` parameter is the GstNamedValue obtained from
 `gst_video_info_get_extensions()`, from which the functions extract the
 "generic:params" GBoxed to determine the format layout.
 
@@ -423,7 +418,7 @@ videoconvert and other conversion elements work without special-casing.
 
 **gst_video_info_copy()**
 Extended to properly handle extensions. When extensions are present, the
-GstStructure is ref'd (not deep-copy) since extensions are immutable after
+GstNamedValue is ref'd (not deep-copy) since extensions are immutable after
 negotiation. This makes the copy safe and efficient through refcounting.
 
 **gst_video_info_free()**
@@ -507,11 +502,11 @@ GstVideoInfo**:
 
 ### Safety Through Reference Counting
 
-For GENERIC-aware code that does copy GstVideoInfo, the extensions GstStructure
+For GENERIC-aware code that does copy GstVideoInfo, the extensions GstNamedValue
 is reference-counted. All GStreamer internal functions that copy GstVideoInfo
 will be updated to properly handle extensions:
 
-- `gst_video_info_copy()` - refs the extensions GstStructure on the new copy
+- `gst_video_info_copy()` - refs the extensions GstNamedValue on the new copy
 - `gst_video_frame_map_id()` - refs extensions after `frame->info = *info`
 - `gst_video_info_init()` - unrefs existing extensions before memset
 - `gst_video_info_clear()` - unrefs extensions and NULLs the pointer
@@ -598,7 +593,7 @@ This creates two constraints for GENERIC formats:
 
 1. **Embedded GstVideoInfo copy:** `gst_video_frame_map_id()` performs
    `frame->info = *info` (struct assignment). This is updated to ref the
-   extensions GstStructure. `gst_video_frame_unmap()` is updated to unref.
+   extensions GstNamedValue. `gst_video_frame_unmap()` is updated to unref.
 
 2. **Maximum 4 planes:** GENERIC formats are limited to GST_VIDEO_MAX_PLANES
    (4) planes when used with GstVideoFrame. Formats with more components
@@ -610,9 +605,9 @@ This creates two constraints for GENERIC formats:
 ## ABI Stability
 
 The extensions pointer replaces one slot in GstVideoInfo._gst_reserved[].
-The GstStructure stored at this location serves as an open-ended extension
+The GstNamedValue stored at this location serves as an open-ended extension
 point. No further _gst_reserved[] slots are consumed, and additional data
-is carried as keys within the GstStructure. This maintains ABI compatibility
+is carried as keys within the GstNamedValue. This maintains ABI compatibility
 while providing unlimited extensibility for heap-allocated data.
 
 # Appendix: Floating Point And Complex Number Components
