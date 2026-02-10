@@ -115,7 +115,7 @@ gst_wl_buffer_dispose (GObject * gobject)
    * block and in the end the display will increase the refcount
    * of this GstWlBuffer, so it will not be finalized */
   if (priv->display) {
-    gst_wl_display_unregister_buffer (priv->display, priv->gstmem);
+    gst_wl_display_unregister_buffer (priv->display, priv->current_gstbuffer);
   }
 
   G_OBJECT_CLASS (gst_wl_buffer_parent_class)->dispose (gobject);
@@ -159,7 +159,7 @@ buffer_release (void *data, struct wl_buffer *wl_buffer)
   GST_LOG_OBJECT (self, "wl_buffer::release (GstBuffer: %p)", buf);
 
   priv->used_by_compositor = FALSE;
-  priv->current_gstbuffer = NULL;
+  //priv->current_gstbuffer = NULL;
 
   /* unref should be last, because it may end up destroying the GstWlBuffer */
   gst_buffer_unref (buf);
@@ -198,7 +198,7 @@ gst_buffer_add_wl_buffer (GstBuffer * gstbuffer, struct wl_buffer *wlbuffer,
   priv->display = display;
   priv->gstmem = gst_buffer_peek_memory (gstbuffer, 0);
 
-  gst_wl_display_register_buffer (priv->display, priv->gstmem, self);
+  gst_wl_display_register_buffer (priv->display, priv->current_gstbuffer, self);
 
   wl_buffer_add_listener (priv->wlbuffer, &buffer_listener, self);
 
@@ -212,15 +212,13 @@ gst_buffer_add_wl_buffer (GstBuffer * gstbuffer, struct wl_buffer *wlbuffer,
 GstWlBuffer *
 gst_buffer_get_wl_buffer (GstWlDisplay * display, GstBuffer * gstbuffer)
 {
-  GstMemory *mem0;
   GstWlBuffer *wlbuf;
 
   if (!gstbuffer)
     return NULL;
 
-  mem0 = gst_buffer_peek_memory (gstbuffer, 0);
-
-  wlbuf = gst_wl_display_lookup_buffer (display, mem0);
+  wlbuf = gst_wl_display_lookup_buffer (display, gstbuffer);
+  GST_DEBUG ("wlbuf %p", wlbuf);
   if (wlbuf) {
     GstWlBufferPrivate *priv = gst_wl_buffer_get_instance_private (wlbuf);
 

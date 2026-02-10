@@ -101,6 +101,33 @@ gst_wl_display_class_init (GstWlDisplayClass * klass)
   gobject_class->finalize = gst_wl_display_finalize;
 }
 
+typedef struct
+{
+  gpointer buffer;
+  gpointer memory;
+} BufferMemoryPair;
+
+static guint
+buffer_memory_pair_hash_func (const BufferMemoryPair * pair)
+{
+  guint64 val = (guint64) pair->buffer + (guint64) pair->memory;
+  return g_int_hash (&val);
+}
+
+static gboolean
+buffer_memory_pair_is_equal (const BufferMemoryPair * a, const BufferMemoryPair * b)
+{
+  GST_DEBUG ("%p %p", a, b);
+
+  return !memcmp (a, b, sizeof (BufferMemoryPair));
+}
+
+static void
+buffer_memory_pair_free (BufferMemoryPair * pair)
+{
+  g_slice_free (BufferMemoryPair, pair);
+}
+
 static void
 gst_wl_display_init (GstWlDisplay * self)
 {
@@ -117,7 +144,8 @@ gst_wl_display_init (GstWlDisplay * self)
       g_array_new (FALSE, FALSE, sizeof (uint32_t));
   priv->color_alpha_modes = g_array_new (FALSE, FALSE, sizeof (uint32_t));
   priv->wl_fd_poll = gst_poll_new (TRUE);
-  priv->buffers = g_hash_table_new (g_direct_hash, g_direct_equal);
+  priv->buffers = g_hash_table_new_full ((GHashFunc) buffer_memory_pair_hash_func, (GEqualFunc) buffer_memory_pair_is_equal,
+                        (GDestroyNotify) buffer_memory_pair_free, NULL);
   g_mutex_init (&priv->buffers_mutex);
   g_rec_mutex_init (&priv->sync_mutex);
 
@@ -764,43 +792,64 @@ gst_wl_display_new_existing (struct wl_display *display,
 }
 
 void
-gst_wl_display_register_buffer (GstWlDisplay * self, gpointer gstmem,
+gst_wl_display_register_buffer (GstWlDisplay * self, gpointer gstbuffer,
     gpointer wlbuffer)
 {
   GstWlDisplayPrivate *priv = gst_wl_display_get_instance_private (self);
+  BufferMemoryPair * pair = NULL;
 
   g_assert (!priv->shutting_down);
 
-  GST_TRACE_OBJECT (self, "registering GstWlBuffer %p to GstMem %p",
-      wlbuffer, gstmem);
+  GST_TRACE_OBJECT (self, "registering GstWlBuffer %p to GstBuffer %p",
+      wlbuffer, gstbuffer);
+
+  pair = g_slice_new0 (BufferMemoryPair);
+  pair->buffer = gstbuffer;
+  pair->memory = gstbuffer ? gst_buffer_peek_memory (gstbuffer, 0) : NULL;
 
   g_mutex_lock (&priv->buffers_mutex);
-  g_hash_table_replace (priv->buffers, gstmem, wlbuffer);
+  g_hash_table_replace (priv->buffers, pair, wlbuffer);
   g_mutex_unlock (&priv->buffers_mutex);
 }
 
 gpointer
-gst_wl_display_lookup_buffer (GstWlDisplay * self, gpointer gstmem)
+gst_wl_display_lookup_buffer (GstWlDisplay * self, gpointer gstbuffer)
 {
   GstWlDisplayPrivate *priv = gst_wl_display_get_instance_private (self);
   gpointer wlbuffer;
+  BufferMemoryPair pair = {
+    .buffer = gstbuffer,
+    .memory = gstbuffer ? gst_buffer_peek_memory (gstbuffer, 0) : NULL,
+  };
+
+  GST_DEBUG ("Looking up buffer %p", gstbuffer);
 
   g_mutex_lock (&priv->buffers_mutex);
-  wlbuffer = g_hash_table_lookup (priv->buffers, gstmem);
+  wlbuffer = g_hash_table_lookup (priv->buffers, &pair);
   g_mutex_unlock (&priv->buffers_mutex);
   return wlbuffer;
 }
 
 void
-gst_wl_display_unregister_buffer (GstWlDisplay * self, gpointer gstmem)
+gst_wl_display_unregister_buffer (GstWlDisplay * self, gpointer gstbuffer)
 {
   GstWlDisplayPrivate *priv = gst_wl_display_get_instance_private (self);
+  gpointer wlbuffer;
+  BufferMemoryPair pair = {
+    .buffer = gstbuffer,
+    .memory = gstbuffer ? gst_buffer_peek_memory (gstbuffer, 0) : NULL,
+  };
 
-  GST_TRACE_OBJECT (self, "unregistering GstWlBuffer owned by %p", gstmem);
+  GST_TRACE_OBJECT (self, "unregistering GstWlBuffer owned by %p", gstbuffer);
 
   g_mutex_lock (&priv->buffers_mutex);
-  if (G_LIKELY (!priv->shutting_down))
-    g_hash_table_remove (priv->buffers, gstmem);
+  wlbuffer = g_hash_table_lookup (priv->buffers, &pair);
+
+  GST_DEBUG ("wlbuf %p", wlbuffer);
+  if (G_LIKELY (!priv->shutting_down)) {
+    g_hash_table_remove (priv->buffers, &pair);
+    GST_DEBUG ("wlbuf %p unregistered", wlbuffer);
+  }
   g_mutex_unlock (&priv->buffers_mutex);
 }
 

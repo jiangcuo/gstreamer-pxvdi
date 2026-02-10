@@ -46,11 +46,11 @@ GstWlDisplay *gst_wl_display_new_existing (struct wl_display * display,
 
 /* see wlbuffer.c for explanation */
 GST_WL_API
-void gst_wl_display_register_buffer (GstWlDisplay * self, gpointer gstmem,
+void gst_wl_display_register_buffer (GstWlDisplay * self, gpointer gstbuffer,
     gpointer wlbuffer);
 
 GST_WL_API
-void gst_wl_display_unregister_buffer (GstWlDisplay * self, gpointer gstmem);
+void gst_wl_display_unregister_buffer (GstWlDisplay * self, gpointer gstbuffer);
 
 GST_WL_API
 struct wl_callback * gst_wl_display_sync(GstWlDisplay * self, const struct wl_callback_listener *listener,
@@ -63,7 +63,7 @@ GST_WL_API
 void gst_wl_display_callback_destroy(GstWlDisplay * self, struct wl_callback ** callback);
 
 GST_WL_API
-gpointer gst_wl_display_lookup_buffer (GstWlDisplay * self, gpointer gstmem);
+gpointer gst_wl_display_lookup_buffer (GstWlDisplay * self, gpointer gstbuffer);
 
 GST_WL_API
 gboolean gst_wl_display_check_format_for_shm (GstWlDisplay * self,
