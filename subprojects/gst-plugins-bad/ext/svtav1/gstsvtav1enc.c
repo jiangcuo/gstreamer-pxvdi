@@ -318,7 +318,7 @@ gst_svtav1enc_class_init (GstSvtAv1EncClass * klass)
 #if SVT_AV1_CHECK_VERSION(3, 0, 0)
   g_object_class_install_property (gobject_class,
       PROP_LEVEL_OF_PARALLELISM,
-      g_param_spec_uint ("level-of-parallelism",
+      g_param_spec_int ("level-of-parallelism",
           "Level of Parallelism",
           "Controls the number of threads and buffers to allocate. 0: auto",
           0,
