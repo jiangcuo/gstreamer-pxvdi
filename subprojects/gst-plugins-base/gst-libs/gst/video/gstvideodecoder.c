@@ -1500,7 +1500,7 @@ gst_video_decoder_sink_event_default (GstVideoDecoder * decoder,
 
       /* Error out even if EOS was ok when we had input, but no output */
       if (ret && priv->had_input_data && !priv->had_output_data) {
-        GST_ELEMENT_ERROR (decoder, STREAM, DECODE,
+        GST_ELEMENT_WARNING (decoder, STREAM, DECODE,
             ("No valid frames decoded before end of stream"),
             ("no valid frames found"));
       }
