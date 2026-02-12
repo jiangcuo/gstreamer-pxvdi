@@ -534,6 +534,9 @@ gst_va_base_transform_generate_output (GstBaseTransform * trans,
   gst_video_frame_unmap (&src_frame);
   gst_video_frame_unmap (&dest_frame);
 
+  gst_buffer_copy_into (buffer, *outbuf,
+      GST_BUFFER_COPY_FLAGS | GST_BUFFER_COPY_TIMESTAMPS, 0, -1);
+
   gst_buffer_replace (outbuf, buffer);
   ret = GST_FLOW_OK;
 
