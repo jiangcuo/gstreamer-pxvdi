@@ -20463,7 +20463,7 @@
                         "construct": true,
                         "construct-only": false,
                         "controllable": false,
-                        "default": "rp188any (3)",
+                        "default": "rp188vitc1 (0)",
                         "mutable": "null",
                         "readable": true,
                         "type": "GstDecklinkTimecodeFormat",
