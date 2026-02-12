@@ -107,6 +107,26 @@ The unified internal structure captures the superset of parameters:
 - Pixel size, row alignment
 - Tiling (optional)
 
+### Block Alignment and Padding
+
+Generic formats support block-based alignment where component values can be grouped
+into fixed-size blocks. This allows formats to meet specific memory alignment
+requirements:
+
+**block_size**: When non-zero, component values are grouped into blocks of exactly
+this many bytes. Any unused space within a block is filled with padding bits. When
+zero, no blocking is applied and components may be tightly packed according to their
+individual bit depths.
+
+**Component alignment**: Individual components can also specify byte alignment
+through the `size` field in component-definition. When 0, the component is packed
+without byte alignment. When non-zero, each component value starts on the specified
+byte boundary.
+
+Block-level control flags (block_pad_lsb, block_little_endian, block_reversed)
+determine padding location and byte ordering within blocks. These are described
+in the format parameters section below.
+
 ## Generic Intrinsic Video Format And Dynamic Extrinsic Video Format
 
 We can support all new generic raw video formats using only one new entry in
@@ -163,13 +183,15 @@ do not change after negotiation, shared references are the common case.
 +------------------------------+    |        | version                      |
 | inst: GstMxfSignalLevels     |<---/        +------------------------------+
 | (GBoxed type)                |             | component_definition[]       |
-+==============================+             +------------------------------+
-| black_ref_level              |             | components[]                 |
++==============================+             |   - type, depth, format,     |
+| black_ref_level              |             |     size per component       |
 +------------------------------+             +------------------------------+
 | white_ref_level              |             | sampling_type                |
 +------------------------------+             +------------------------------+
 | color_range                  |             | interleave_type              |
 +------------------------------+             +------------------------------+
+                                             | block_size                   |
+                                             +------------------------------+
                                              | components_little_endian     |
                                              +------------------------------+
                                              | pixel_size                   |
@@ -192,88 +214,129 @@ The following tables define all supported caps fields.
 | format                 | string         | Must be "GENERIC"                                  |
 | width                  | int            | Picture width in pixels                            |
 | height                 | int            | Picture height in pixels                           |
-| component-definition   | GstValueArray  | Component type definitions (see below)             |
-| components             | GstValueArray  | Per-component layout parameters (see below)        |
+| component-definition   | GstValueArray  | Array of component specifications (see below)      |
 | sampling-type          | uint           | Subsampling pattern (0=none, 1=4:2:2, 2=4:2:0, 3=4:1:1) |
 
 
 **component-definition array:**
 
-Defines the types of components present (corresponds to ISO 23001-17
-ComponentDefinitionBox 'cmpd', see section 5.1).
+Each entry in the component-definition array is a GstStructure that fully describes
+one component in the pixel layout, including its semantic type and encoding parameters.
+
+**Component structure fields:**
+
+| Field Name | Type   | Description |
+|------------|--------|-------------|
+| type       | string | Component semantic type (see table below) |
+| depth      | uint   | Component bit depth (number of bits per value) |
+| format     | string | Numerical encoding format (see table below) |
+| size       | uint   | Component alignment size in bytes (0=packed, no byte alignment) |
+
+**Component Type Values:**
+
+| Component Type  | Description |
+|-----------------|-------------|
+| "grayscale"     | Monochrome component |
+| "luma"          | Luma component (Y) |
+| "chroma-blue"   | Chroma blue component (U/Cb) |
+| "chroma-red"    | Chroma red component (V/Cr) |
+| "red"           | Red component |
+| "green"         | Green component |
+| "blue"          | Blue component |
+| "alpha"         | Transparency component |
+| "depth"         | Depth component |
+| "disparity"     | Disparity component |
+| "palette"       | Palette index component |
+| "filter"        | Filter array component (e.g., Bayer pattern) |
+| "padded"        | Padding component (unused data) |
+| "cyan"          | Cyan component |
+| "magenta"       | Magenta component |
+| "yellow"        | Yellow component |
+| "key"           | Key component (black in CMYK) |
+
+**Component Numerical Format Values:**
+
+| Format String      | Description |
+|--------------------|-------------|
+| "unsigned-int"     | Unsigned integer values |
+| "float"            | IEEE 754 floating point |
+| "complex-number"   | Complex float (real + imaginary pairs) |
+| "signed-int"       | Signed integer values |
+
+**GstStructures Format:**
+
+GstStructure are placed into a GstValueArray. Index below is the location of the
+GstStructure into the GstValueArray.
+
+| Index | Type         | Description |
+|-------|--------------|-------------|
+| 0     | GstStructure | {"type"=(string)type-0, "depth"=(uint)depth-0, "format"=(string)format-0, "size"=(uint)size-0} |
+| 1     | GstStructure | {"type"=(string)type-1, "depth"=(uint)depth-1, "format"=(string)format-1, "size"=(uint)size-1} |
+| ...   | GstStructure | {"type"=(string)type-n, "depth"=(uint)depth-n, "format"=(string)format-n, "size"=(uint)size-n} |
+| N     | GstStructure | {"type"=(string)type-N, "depth"=(uint)depth-N, "format"=(string)format-N, "size"=(uint)size-N} |
+
+**Array ordering:** The order of components in the component-definition array
+determines the memory layout order (before applying interleaving modes).
+
+**Multiple components of same type:** For formats like Multi-Y interleaving, the
+same component type can appear multiple times in the array (e.g., multiple "luma"
+entries with the same or different encoding parameters).
 
 
-| Component Type | Description |
-|----------------|-------------|
-| "grayscale"            | Monochrome component |
-| "luma"            | Luma component |
-| "chroma-blue"           | Chroma (blue) component |
-| "chroma-red"           | Chroma (red) component |
-| "red"                 | Red component|
-| "green" | Green component |
-| "blue" | Blue component |
-| "alpha" | Transparencen component |
-| "depth" | Depth component |
-| "disparity" | Disparity component |
-| "palette" | Palette component |
-| "filter" | Filter array component |
-| "Padded" | Padded component |
-| "Cyan" | Cyan compnent |
-| "Magenta" | Magenta component |
-| "Yellow" | Yellow component |
-| "Key" | Key component |
-| "uri" | Component defined at a URI |
+### General Fields
 
+| Field                      | Type    | Default      | Description |
+|----------------------------|---------|--------------|-------------|
+| interleave-type            | string  | "interleave" | Component memory arrangement (see Interleave Types section) |
+| block-size                 | uint    | 0            | Block alignment in bytes (0 = no blocking) |
+| components-little-endian   | boolean | false        | Byte order for multi-byte component values |
+| pixel-size                 | uint    | 0            | Total bytes per pixel. Use 0 to auto-calculate from component bit depths. Set explicitly when padding or alignment makes automatic calculation incorrect. |
+| row-align-size             | uint    | 0            | Row alignment in bytes (0 = no row alignment) |
+| num-tile-cols              | uint    | 1            | Number of tile columns (1 = no tiling) |
+| num-tile-rows              | uint    | 1            | Number of tile rows (1 = no tiling) |
 
-Note: In ISO 23001-17, user-defined component types (>= 0x8000) carry an
-associated `component_type_uri` string. For simplicity, component_type_uri
-is omitted from this representation for the first version.
+### Block Control Flags
 
-**components structure:**
+These flags control padding location and byte ordering within blocks (only applicable when block-size > 0):
 
-The components field is a GstValueArray containing a GstStructure with 4 fields
-per component in the frame configuration. For N components the array contains
-4*N entries. The component_index references an entry in the
-component-definition array:
+| Field                      | Type    | Default | Description |
+|----------------------------|---------|---------|-------------|
+| block-pad-lsb              | boolean | false   | Padding bit location: true = LSB (least significant bits), false = MSB (most significant bits) |
+| block-little-endian        | boolean | false   | Byte order within blocks: true = little-endian, false = big-endian |
+| block-reversed             | boolean | false   | Reverse component order within blocks |
 
-Each entry in the components fields are GstStructure with the following 4
-fields: "index", "bit-depth", "format" and "align-size".
+### Interleave Types
 
-| Field Name | Type | Description |
-|------------|------|-------------|
-| "index"    | uint | Component index into component-definition |
-| "depth" | uint | Component bit depth |
-| "format"   | string | Component format |
-| "size" | uint | Component alignment size in bytes (0=packed)|
+The interleave-type field controls how component values are arranged in memory:
 
+**"component"** (Component interleaving / Planar)
+All values of the first component for the entire frame, followed by all values of
+the second component, etc. Also known as planar format.
 
-| Index | Type | Description                                  |
-|------------------------|------|----------------------------------------------|
-| 0                      | GstStructure | {"index"=(uint)i-0, "depth"=(uint)depth-0, "format"=(string)format-0, "size"=(uint)size-0}   |
-| 1                      | GstStructure | {"index"=(uint)i-1, "depth"=(uint)depth-1, "format"=(string)format-1, "size"=(uint)size-1}   |
-| ...                      | GstStructure | {"index"=(uint)i-n, "depth"=(uint)depth-n, "format"=(string)format-n, "size"=(uint)size-n}   |
-| N                      | GstStructure | {"index"=(uint)i-N, "depth"=(uint)depth-N, "format"=(string)format-N, "size"=(uint)size-N}   |
+**"interleave"** (Pixel interleaving / Packed)
+All components of the first pixel, followed by all components of the second pixel,
+etc. Also known as packed format.
 
+**"mixed-interleave"** (Mixed interleaving)
+Used for subsampled formats where some components are fully sampled and others are
+subsampled. The fully sampled components are interleaved, while subsampled components
+follow their own interleaving pattern. Commonly used for YUV 4:2:2 and 4:2:0.
 
-| Possible compnent format |
-|--------------------------|
-| "unsigned-int"                   |
-| "float"                  |
-| "complex-number"         |
-| "signed-int" |
+**"row-interleave"** (Row interleaving)
+Complete rows of each component are stored sequentially. All rows of the first
+component, then all rows of the second component, etc.
 
+**"tile-component"** (Tile-component interleaving)
+The frame is divided into tiles. For each tile, all components are stored before
+moving to the next tile. Requires num-tile-cols and num-tile-rows to be set.
 
-### Other Fields
+**"multi-Y"** (Multi-Y pixel interleaving)
+Used for formats with multiple luma samples per chroma sample (e.g., 4:2:2, 4:1:1).
+Multiple luma component values are interleaved with shared chroma values in pixel
+interleaving mode.
 
-| Field                      | Type    | Default           | Description                       |
-|----------------------------|---------|-------------------|-----------------------------------|
-| interleave-type            | string    | "interleave"     | Component interleaving mode (see Table 4 in ISO 23001-17): "interleave", "planar", "mixed-interleave", "row-interleave", "tile-interleave", "multi-Y-interleave"|
-| block-size                 | uint    | 0                 | Block alignment in bytes          |
-| components-little-endian   | boolean | false             | Multi-byte component endianness   |
-| pixel-size                 | uint    | 0 (derived)       | Total pixel size in bytes         |
-| row-align-size             | uint    | 0                 | Row alignment in bytes            |
-| num-tile-cols              | uint    | 1                 | Tile columns                      |
-| num-tile-rows              | uint    | 1                 | Tile rows                         |
+The sampling-type field works together with interleave-type to determine the complete
+memory layout. Some interleave types have constraints on valid sampling-type values.
 
 
 ### Examples
