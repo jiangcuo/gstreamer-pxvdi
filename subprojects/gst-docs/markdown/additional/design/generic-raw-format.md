@@ -107,10 +107,6 @@ The unified internal structure captures the superset of parameters:
 - Pixel size, row alignment
 - Tiling (optional)
 
-Caps still carry an origin identifier (`generic-spec`) for container-level
-signaling (e.g., "isobmff-uncv" vs "mxf-377-1") so that muxers and demuxers
-know which specification context the format originates from.
-
 ## Generic Intrinsic Video Format And Dynamic Extrinsic Video Format
 
 We can support all new generic raw video formats using only one new entry in
@@ -163,8 +159,7 @@ do not change after negotiation, shared references are the common case.
 +--------------------------------+           | inst: GstGenericVideoParams  |
 |"mxf:signal-levels": GBoxed    *---\         | (GBoxed type, unified)      |
 +--------------------------------+  |        +==============================+
-                                    |        | profile                      |
-                                    |        +------------------------------+
+                                    |        |------------------------------+
 +------------------------------+    |        | version                      |
 | inst: GstMxfSignalLevels     |<---/        +------------------------------+
 | (GBoxed type)                |             | component_definition[]       |
@@ -197,7 +192,6 @@ The following tables define all supported caps fields.
 | Field                  | Type           | Description                                        |
 |------------------------|----------------|----------------------------------------------------|
 | format                 | string         | Must be "GENERIC"                                  |
-| generic-spec           | string         | Specification identifier (see below)               |
 | width                  | int            | Picture width in pixels                            |
 | height                 | int            | Picture height in pixels                           |
 | component-definition   | GstValueArray  | Component type definitions (see below)             |
@@ -205,28 +199,37 @@ The following tables define all supported caps fields.
 | sampling-type          | uint           | Subsampling pattern (0=none, 1=4:2:2, 2=4:2:0, 3=4:1:1) |
 
 
-**generic-spec values:**
-- `"isobmff-uncv"` - ISO/IEC 23001-17 uncompressed video
-- `"mxf-377-1"` - MXF ST 377-1 Annex F/G descriptors
-- Additional values may be defined for future specifications
-
 **component-definition array:**
 
 Defines the types of components present (corresponds to ISO 23001-17
-ComponentDefinitionBox 'cmpd', see section 5.1). This is a GstValueArray
-containing one uint value per component type. For N component types the array
-contains N entries:
+ComponentDefinitionBox 'cmpd', see section 5.1).
 
-| Index | Type | Description                                                   |
-|-------|------|---------------------------------------------------------------|
-| i     | uint | Component type (see Table 1 in ISO 23001-17: 0=monochrome, 1=Y, 2=Cb/U, 3=Cr/V, 4=R, 5=G, 6=B, 7=A, 8=depth, 9=disparity, 10=palette, 11=filter array, 12=padded; 0x8000-0xFFFF=user-defined) |
+
+| Component Type | Description |
+|----------------|-------------|
+| "grayscale"            | Monochrome component |
+| "luma"            | Luma component |
+| "chroma-blue"           | Chroma (blue) component |
+| "chroma-red"           | Chroma (red) component |
+| "red"                 | Red component|
+| "green" | Green component |
+| "blue" | Blue component |
+| "alpha" | Transparencen component |
+| "depth" | Depth component |
+| "disparity" | Disparity component |
+| "palette" | Palette component |
+| "filter" | Filter array component |
+| "Padded" | Padded component |
+| "Cyan" | Cyan compnent |
+| "Magenta" | Magenta component |
+| "Yellow" | Yellow component |
+| "Key" | Key component |
+| "uri" | Component defined at a URI |
+
 
 Note: In ISO 23001-17, user-defined component types (>= 0x8000) carry an
 associated `component_type_uri` string. For simplicity, component_type_uri
 is omitted from this representation for the first version.
-
-When profile is not "gene", this field may be omitted (the definition is
-implicit from the profile). When profile is "gene", this field is required.
 
 **components structure:**
 
@@ -254,11 +257,19 @@ fields: "index", "bit-depth", "format" and "align-size".
 | N                      | GstStructure | {"index"=(uint)i-N, "depth"=(uint)depth-N, "format"=(string)format-N, "size"=(uint)size-N}   |
 
 
+| Possible compnent format |
+|--------------------------|
+| "unsigned-int"                   |
+| "float"                  |
+| "complex-number"         |
+| "signed-int" |
+
+
 ### Other Fields
 
 | Field                      | Type    | Default           | Description                       |
 |----------------------------|---------|-------------------|-----------------------------------|
-| interleave-type            | uint    | 0 (component)     | Component interleaving mode (see Table 4 in ISO 23001-17: 0=component, 1=pixel, 2=mixed, 3=row, 4=tile-component, 5=multi-Y pixel) |
+| interleave-type            | string    | "interleave"     | Component interleaving mode (see Table 4 in ISO 23001-17): "interleave", "planar", "mixed-interleave", "row-interleave", "tile-interleave", "multi-Y-interleave"|
 | block-size                 | uint    | 0                 | Block alignment in bytes          |
 | components-little-endian   | boolean | false             | Multi-byte component endianness   |
 | pixel-size                 | uint    | 0 (derived)       | Total pixel size in bytes         |
@@ -278,32 +289,30 @@ are implicit from the profile.
 
 ```
 video/x-raw, format=GENERIC,
-             generic-spec=(string)"isobmff-uncv",
-             component-definition=<(uint)4, (uint)5, (uint)6>,
-             components=<(uint)0, (uint)8, (uint)0, (uint)0,
-                         (uint)1, (uint)8, (uint)0, (uint)0,
-                         (uint)2, (uint)8, (uint)0, (uint)0>,
+             component-definition=<
+                {"red" =  { depth=(uint)8, format=(string)"unsigned-int", size=(uint)0}},
+                {"green", { depth=(uint)8, format=(string)"unsigned-int", size=(uint)0}},
+                {"blue",  {  depth=(uint)8, format=(string)"unsigned-int", size=(uint)0}}>,
              sampling-type=(uint)0,
-             interleave-type=(uint)1
+             interleave-type="interleave"
 
 ```
 
-**Profile 0 (fully generic) - 10-bit YCbCr 4:4:4 planar:**
+**Note**: the caps above match an existing video format in `GstVideoFormat` but
+we use it to provide a simple example.
 
-Based on ISO 23001-17 section 5.2.4 component model. Component types Y=1,
-Cb=2, Cr=3 each at 10-bit depth, no subsampling (sampling_type=0), component
-interleaved i.e. planar (interleave_type=0). This combination has no
-predefined profile, so profile="gene" and component-definition is required.
+**RGB 10 bits components, tightly packed with pixel alignment byte boundary (32 bits):**
+
 
 ```
 video/x-raw, format=GENERIC,
-             generic-spec=(string)"isobmff-uncv",
-             component-definition=<(uint)1, (uint)2, (uint)3>,
-             components=<(uint)0, (uint)10, (uint)0, (uint)0,
-                         (uint)1, (uint)10, (uint)0, (uint)0,
-                         (uint)2, (uint)10, (uint)0, (uint)0>,
+             component-definition=<
+                {"red" =  { depth=(uint)10, format=(string)"unsigned-int", size=(uint)0}},
+                {"green", { depth=(uint)10, format=(string)"unsigned-int", size=(uint)0}},
+                {"blue",  {  depth=(uint)10, format=(string)"unsigned-int", size=(uint)0}}>,
              sampling-type=(uint)0,
-             interleave-type=(uint)0
+             interleave-type="interleave",
+             block-size=4,
 ```
 
 # API Changes
@@ -357,9 +366,7 @@ GstCaps *gst_video_info_to_caps_extended (const GstVideoInfo *info,
 ```
 Generate caps representation. When format is GENERIC, checks if the generic
 format corresponds to a non-generic format and uses the non-generic caps
-representation if possible. If `target_spec` is non-NULL, generates caps with
-the specified generic-spec field (e.g., "isobmff-uncv") if the format can be
-represented in that specification.
+representation if possible.
 
 **Generic pack/unpack functions**
 ```c
@@ -424,7 +431,7 @@ GENERIC format data.
 **gst_video_info_to_caps()**
 When format is GENERIC, checks if the generic format corresponds to a
 non-generic format and uses the non-generic caps representation if possible.
-Otherwise produces caps with format=GENERIC and generic-spec field.
+Otherwise produces caps with format=GENERIC.
 
 # Negotiation
 
@@ -448,7 +455,7 @@ static GstStaticPadTemplate sink_template =
     GST_PAD_ALWAYS,
     GST_STATIC_CAPS (
       "video/x-raw, format=I420; "
-      "video/x-raw, format=GENERIC, generic-spec=isobmff-uncv"
+      "video/x-raw, format=GENERIC
     )
   );
 ```
