@@ -170,8 +170,6 @@ do not change after negotiation, shared references are the common case.
 +------------------------------+             +------------------------------+
 | color_range                  |             | interleave_type              |
 +------------------------------+             +------------------------------+
-                                             | color_siting                 |
-                                             +------------------------------+
                                              | components_little_endian     |
                                              +------------------------------+
                                              | pixel_size                   |
