@@ -647,6 +647,7 @@ gst_d3d12_h264_enc_class_init (GstD3D12H264EncClass * klass, gpointer data)
   encoder_class->transform_meta =
       GST_DEBUG_FUNCPTR (gst_d3d12_h264_enc_transform_meta);
 
+  d3d12enc_class->codec = D3D12_VIDEO_ENCODER_CODEC_H264;
   d3d12enc_class->adapter_luid = cdata->luid;
   d3d12enc_class->device_id = cdata->device_id;
   d3d12enc_class->vendor_id = cdata->vendor_id;
@@ -1830,6 +1831,8 @@ gst_d3d12_h264_enc_new_sequence (GstD3D12Encoder * encoder,
 
   config->resolution.Width = GST_ROUND_UP_16 (info->width);
   config->resolution.Height = GST_ROUND_UP_16 (info->height);
+
+  config->encoder_format = DXGI_FORMAT_NV12;
 
   priv->selected_profile = GST_H264_PROFILE_MAIN;
   priv->profile_h264 = D3D12_VIDEO_ENCODER_PROFILE_H264_MAIN;
