@@ -227091,6 +227091,20 @@
                         "type": "guint64",
                         "writable": true
                     },
+                    "clock-offset": {
+                        "blurb": "Offset (in 90kHz units) to add to the incoming running time to generate PTS/DTS/PCR",
+                        "conditionally-available": false,
+                        "construct": false,
+                        "construct-only": false,
+                        "controllable": false,
+                        "default": "324000000",
+                        "max": "9223372036854775807",
+                        "min": "0",
+                        "mutable": "null",
+                        "readable": true,
+                        "type": "gint64",
+                        "writable": true
+                    },
                     "enable-custom-mappings": {
                         "blurb": "Enable custom mappings for which there are no official specifications",
                         "conditionally-available": false,
