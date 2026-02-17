@@ -1,11 +1,13 @@
 analyticsoverlay_sources = [
   'gstanalyticsoverlay.c',
   'gstobjectdetectionoverlay.c',
-  'gstsegmentationoverlay.c'
+  'gstsegmentationoverlay.c',
+  'gstkeypointoverlay.c',
 ]
 
 analyticsoverlay_headers = [
   'gstobjectdetectionoverlay.h',
+  'gstkeypointoverlay.h',
 ]
 
 doc_sources = []
