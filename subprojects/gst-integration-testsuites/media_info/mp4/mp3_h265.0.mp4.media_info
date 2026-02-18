@@ -1,6 +1,6 @@
-<file duration="10031000000" frame-detection="1" skip-parsers="0" uri="file:///home/seungha/Work/gstreamer/subprojects/gst-integration-testsuites/medias/defaults/mp4/mp3_h265.0.mp4" seekable="true">
+<file duration="10031000000" frame-detection="1" skip-parsers="0" uri="file:///home/bilboed/work/devel/gstreamer/subprojects/gst-integration-testsuites/media/defaults/mp4/mp3_h265.0.mp4" seekable="true">
   <streams caps="video/quicktime, variant=(string)iso">
-    <stream type="video" caps="video/x-h265, stream-format=(string)hvc1, alignment=(string)au, level=(string)2.1, tier=(string)main, profile=(string)main-10, codec_data=(buffer)0102200000009000000000003ff000fcfdfafa00000f03200001001840010c01ffff02200000030090000003000003003f959009210001002e42010102200000030090000003000003003fa00a080f136595924932bffc0004000404000003000400000300782022000100074401c172b46240, width=(int)320, height=(int)240, framerate=(fraction)30/1, pixel-aspect-ratio=(fraction)1/1, colorimetry=(string)2:4:5:4, chroma-format=(string)4:2:0, bit-depth-luma=(uint)10, bit-depth-chroma=(uint)10, parsed=(boolean)true, lcevc=(boolean)false" id="abfa4aa8e11eda668aa8debd025fbf7ed6a39d22b6afba0c075e6a775ad47462/002">
+    <stream type="video" caps="video/x-h265, stream-format=(string)hvc1, alignment=(string)au, level=(string)2.1, tier=(string)main, profile=(string)main-10, codec_data=(buffer)0102200000009000000000003ff000fcfdfafa00000f03200001001840010c01ffff02200000030090000003000003003f959009210001002e42010102200000030090000003000003003fa00a080f136595924932bffc0004000404000003000400000300782022000100074401c172b46240, width=(int)320, height=(int)240, framerate=(fraction)30/1, pixel-aspect-ratio=(fraction)1/1, colorimetry=(string)2:4:5:4, chroma-format=(string)4:2:0, bit-depth-luma=(uint)10, bit-depth-chroma=(uint)10, parsed=(boolean)true, lcevc=(boolean)false" id="fe4aeb3ae93adb2d6dbde48ed1a329b26d36bd7efe11d6fb8eb8d6b19251f6c1/002">
       <segments>
         <segment next-frame-id="0" flags="0" rate="1.000000" applied-rate="1.000000" format="3" base="0" offset="0" start="66666666" stop="10066666666" time="0" position="66666666" duration="18446744073709551615"/>
       </segments>
@@ -308,7 +308,7 @@
         <tag content="taglist, video-codec=(string)&quot;H.265\ /\ HEVC&quot;, maximum-bitrate=(uint)1937280, bitrate=(uint)1537413, container-specific-track-id=(string)2, encoder=(string)x265;"/>
       </tags>
     </stream>
-    <stream type="audio" caps="audio/mpeg, mpegversion=(int)1, mpegaudioversion=(int)1, layer=(int)3, rate=(int)44100, channels=(int)1, parsed=(boolean)true" id="abfa4aa8e11eda668aa8debd025fbf7ed6a39d22b6afba0c075e6a775ad47462/001">
+    <stream type="audio" caps="audio/mpeg, mpegversion=(int)1, mpegaudioversion=(int)1, layer=(int)3, rate=(int)44100, channels=(int)1, parsed=(boolean)true" id="fe4aeb3ae93adb2d6dbde48ed1a329b26d36bd7efe11d6fb8eb8d6b19251f6c1/001">
       <segments>
         <segment next-frame-id="0" flags="0" rate="1.000000" applied-rate="1.000000" format="3" base="0" offset="0" start="0" stop="10031000000" time="0" position="0" duration="18446744073709551615"/>
       </segments>

@@ -1,6 +1,6 @@
-<file duration="10000000000" frame-detection="1" skip-parsers="0" uri="file:///home/seungha/Work/gstreamer/subprojects/gst-integration-testsuites/medias/defaults/mp4/raw_h264.0.mp4" seekable="true">
+<file duration="10000000000" frame-detection="1" skip-parsers="0" uri="file:///home/bilboed/work/devel/gstreamer/subprojects/gst-integration-testsuites/media/defaults/mp4/raw_h264.0.mp4" seekable="true">
   <streams caps="video/quicktime">
-    <stream type="audio" caps="audio/x-raw, format=(string)S16LE, layout=(string)interleaved, rate=(int)44100, channels=(int)1" id="1bae194452ec1d0dfc9fce4e9213e62f398d65650906304724d4c0d783bf9d1e/002">
+    <stream type="audio" caps="audio/x-raw, format=(string)S16LE, layout=(string)interleaved, rate=(int)44100, channels=(int)1" id="0d1637fb377212474b26710ce1ba174c783349a97accc33474332341265c0f95/002">
       <segments>
         <segment next-frame-id="0" flags="0" rate="1.000000" applied-rate="1.000000" format="3" base="0" offset="0" start="0" stop="9984580498" time="0" position="0" duration="18446744073709551615"/>
       </segments>
@@ -438,7 +438,7 @@
         <tag content="taglist, audio-codec=(string)&quot;Raw\ 16-bit\ PCM\ audio&quot;, language-code=(string)en, container-specific-track-id=(string)2, bitrate=(uint)704524;"/>
       </tags>
     </stream>
-    <stream type="video" caps="video/x-h264, stream-format=(string)avc, alignment=(string)au, level=(string)2, profile=(string)high, codec_data=(buffer)01640014ffe1001867640014acd94141fb0110000003001773594000f142996001000568ebecb22cfdf8f800, width=(int)320, height=(int)240, framerate=(fraction)30/1, pixel-aspect-ratio=(fraction)1/1, coded-picture-structure=(string)frame, chroma-format=(string)4:2:0, bit-depth-luma=(uint)8, bit-depth-chroma=(uint)8, parsed=(boolean)true, lcevc=(boolean)false" id="1bae194452ec1d0dfc9fce4e9213e62f398d65650906304724d4c0d783bf9d1e/001">
+    <stream type="video" caps="video/x-h264, stream-format=(string)avc, alignment=(string)au, level=(string)2, profile=(string)high, codec_data=(buffer)01640014ffe1001867640014acd94141fb0110000003001773594000f142996001000568ebecb22cfdf8f800, width=(int)320, height=(int)240, framerate=(fraction)30/1, pixel-aspect-ratio=(fraction)1/1, interlace-mode=(string)progressive, coded-picture-structure=(string)frame, chroma-format=(string)4:2:0, bit-depth-luma=(uint)8, bit-depth-chroma=(uint)8, parsed=(boolean)true, lcevc=(boolean)false" id="0d1637fb377212474b26710ce1ba174c783349a97accc33474332341265c0f95/001">
       <segments>
         <segment next-frame-id="0" flags="0" rate="1.000000" applied-rate="1.000000" format="3" base="0" offset="0" start="66666666" stop="10066666666" time="0" position="66666666" duration="18446744073709551615"/>
       </segments>
