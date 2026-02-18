@@ -309,6 +309,10 @@ stream_id_is_equal (const gchar * uri, const gchar * rid, const gchar * cid)
   if (g_strcmp0 (rid, cid) == 0)
     return TRUE;
 
+  /* pushfilesrc uses the same upstream_stream_id's as filesrc */
+  if (g_str_has_prefix (uri, "pushfile://"))
+    uri += 4;
+
   /* If it's not from file or from our local http server, it should have been the same */
   if (!g_str_has_prefix (uri, "file://")
       && !g_str_has_prefix (uri, "imagesequence:/")
