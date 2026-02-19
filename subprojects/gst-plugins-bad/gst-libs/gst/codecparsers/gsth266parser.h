@@ -28,6 +28,7 @@
 #endif
 
 #include <gst/gst.h>
+#include <gst/video/gsth274.h>
 #include <gst/codecparsers/codecparsers-prelude.h>
 
 G_BEGIN_DECLS
@@ -448,7 +449,6 @@ typedef struct _GstH266DCI                      GstH266DCI;
 
 typedef struct _GstH266BufferingPeriod          GstH266BufferingPeriod;
 typedef struct _GstH266PicTiming                GstH266PicTiming;
-typedef struct _GstH266RegisteredUserData       GstH266RegisteredUserData;
 typedef struct _GstH266DUInfo                   GstH266DUInfo;
 typedef struct _GstH266ScalableNesting          GstH266ScalableNesting;
 typedef struct _GstH266SubPicLevelInfo          GstH266SubPicLevelInfo;
@@ -3074,28 +3074,6 @@ struct _GstH266PicTiming {
 };
 
 /**
- * GstH266RegisteredUserData:
- *
- * The User data registered by Rec. ITU-T T.35 SEI message.
- *
- * @country_code: an itu_t_t35_country_code.
- * @country_code_extension: an itu_t_t35_country_code_extension_byte.
- *   Should be ignored when @country_code is not 0xff
- * @size: the size of @data in bytes
- * @data: the data of itu_t_t35_payload_byte
- *   excluding @country_code and @country_code_extension
- *
- * Since: 1.28
- */
-struct _GstH266RegisteredUserData
-{
-  guint8 country_code;
-  guint8 country_code_extension;
-  guint size;
-  const guint8 *data;
-};
-
-/**
  * GstH266DUInfo:
  *
  * Structure defining the H266 decoding unit info.
@@ -3256,6 +3234,7 @@ struct _GstH266FrameFieldInfo {
  * @subpic_level_info: subpicture level info sei of #GstH266SubPicLevelInfo.
  * @frame_field_info: frame field info sei of #GstH266FrameFieldInfo.
  * @registered_user_data: registered user data sei of #GstH266RegisteredUserData. (Since: 1.28)
+ * @user_data_unregistered: user data unregistered sei of #GstH266UserDataUnregistered. (Since: 1.30)
  *
  * Since: 1.26
  */
@@ -3278,8 +3257,16 @@ struct _GstH266SEIMessage
      *
      * Since: 1.28
      */
-    GstH266RegisteredUserData registered_user_data;
+    GstH274RegisteredUserData registered_user_data;
 
+    /**
+     * _GstH266SEIMessage.payload.user_data_unregistered:
+     *
+     * User Data Unregistered SEI of #GstH266UserDataUnregistered.
+     *
+     * Since: 1.30
+     */
+    GstH274UserDataUnregistered user_data_unregistered;
     /* ... could implement more */
 
     /*< private >*/
@@ -3590,5 +3577,34 @@ GstH266ParserResult gst_h266_parser_parse_decoder_config_record (GstH266Parser *
                                                                  const guint8 * data,
                                                                  gsize size,
                                                                  GstH266DecoderConfigRecord ** config);
+
+GST_CODEC_PARSERS_API
+GstMemory * gst_h266_create_sei_memory (guint8 layer_id,
+                                        guint8 temporal_id_plus1,
+                                        guint8 start_code_prefix_length,
+                                        GArray * messages);
+
+GST_CODEC_PARSERS_API
+GstMemory * gst_h266_create_sei_memory_vvc (guint8 layer_id,
+                                            guint8 temporal_id_plus1,
+                                            guint8 nal_length_size,
+                                            GArray * messages);
+
+GST_CODEC_PARSERS_API
+GstBuffer * gst_h266_parser_insert_sei (GstH266Parser * parser,
+                                        GstBuffer * au,
+                                        GstMemory * sei);
+
+GST_CODEC_PARSERS_API
+GstBuffer * gst_h266_parser_insert_sei_vvc (GstH266Parser * parser,
+                                            guint8 nal_length_size,
+                                            GstBuffer * au,
+                                            GstMemory * sei);
+GST_CODEC_PARSERS_API
+gboolean            gst_h266_sei_copy       (GstH266SEIMessage       * dest_sei,
+                                             const GstH266SEIMessage * src_sei);
+
+GST_CODEC_PARSERS_API
+void gst_h266_sei_free (GstH266SEIMessage * sei);
 
 G_END_DECLS
