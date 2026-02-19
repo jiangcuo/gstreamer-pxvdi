@@ -19,18 +19,34 @@
  * Boston, MA 02110-1301, USA.
  */
 
-#include <glib.h>
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#endif
 
 #include "gstm3u8playlist.h"
 #include "gsthlselements.h"
 
 #define GST_CAT_DEFAULT hls_debug
 
-enum
+GType
+gst_m3u8_playlist_type_get_type (void)
 {
-  GST_M3U8_PLAYLIST_TYPE_EVENT,
-  GST_M3U8_PLAYLIST_TYPE_VOD,
-};
+  static GType type = 0;
+  static const GEnumValue playlist_types[] = {
+    {GST_M3U8_PLAYLIST_TYPE_UNSPECIFIED, "Unspecified", "unspecified"},
+    {GST_M3U8_PLAYLIST_TYPE_EVENT, "Event", "event"},
+    {GST_M3U8_PLAYLIST_TYPE_VOD, "Vod", "vod"},
+    {0, NULL, NULL},
+  };
+
+  if (g_once_init_enter (&type)) {
+    GType _type = g_enum_register_static ("GstM3U8PlaylistType",
+        playlist_types);
+    g_once_init_leave (&type, _type);
+  }
+
+  return type;
+}
 
 typedef struct _GstM3U8Entry GstM3U8Entry;
 
@@ -71,14 +87,28 @@ gst_m3u8_entry_free (GstM3U8Entry * entry)
 GstM3U8Playlist *
 gst_m3u8_playlist_new (guint version, guint window_size)
 {
+  return gst_m3u8_playlist_new_full (version, window_size, NULL);
+}
+
+GstM3U8Playlist *
+gst_m3u8_playlist_new_full (guint version, guint window_size,
+    const gchar * duration_format)
+{
   GstM3U8Playlist *playlist;
 
   playlist = g_new0 (GstM3U8Playlist, 1);
   playlist->version = version;
   playlist->window_size = window_size;
-  playlist->type = GST_M3U8_PLAYLIST_TYPE_EVENT;
+  playlist->type = GST_M3U8_PLAYLIST_TYPE_UNSPECIFIED;
   playlist->end_list = FALSE;
   playlist->entries = g_queue_new ();
+
+  if (duration_format) {
+    playlist->duration_format = g_strdup (duration_format);
+  } else {
+    /* The same as g_ascii_dtostr() */
+    playlist->duration_format = g_strdup ("%.17g");
+  }
 
   return playlist;
 }
@@ -90,6 +120,7 @@ gst_m3u8_playlist_free (GstM3U8Playlist * playlist)
 
   g_queue_foreach (playlist->entries, (GFunc) gst_m3u8_entry_free, NULL);
   g_queue_free (playlist->entries);
+  g_free (playlist->duration_format);
   g_free (playlist);
 }
 
@@ -103,9 +134,6 @@ gst_m3u8_playlist_add_entry (GstM3U8Playlist * playlist,
 
   g_return_val_if_fail (playlist != NULL, FALSE);
   g_return_val_if_fail (url != NULL, FALSE);
-
-  if (playlist->type == GST_M3U8_PLAYLIST_TYPE_VOD)
-    return FALSE;
 
   entry = gst_m3u8_entry_new (url, title, duration, discontinuous);
 
@@ -159,6 +187,20 @@ gst_m3u8_playlist_render (GstM3U8Playlist * playlist)
 
   g_string_append_printf (playlist_str, "#EXT-X-TARGETDURATION:%u\n",
       gst_m3u8_playlist_target_duration (playlist));
+
+  switch (playlist->type) {
+    case GST_M3U8_PLAYLIST_TYPE_EVENT:
+      g_string_append_printf (playlist_str, "#EXT-X-PLAYLIST-TYPE:%s\n",
+          "EVENT");
+      break;
+    case GST_M3U8_PLAYLIST_TYPE_VOD:
+      g_string_append_printf (playlist_str, "#EXT-X-PLAYLIST-TYPE::%s\n",
+          "VOD");
+      break;
+    default:
+      break;
+  }
+
   g_string_append (playlist_str, "\n");
 
   /* Entries */
@@ -175,8 +217,8 @@ gst_m3u8_playlist_render (GstM3U8Playlist * playlist)
           entry->title ? entry->title : "");
     } else {
       g_string_append_printf (playlist_str, "#EXTINF:%s,%s\n",
-          g_ascii_dtostr (buf, sizeof (buf), entry->duration / GST_SECOND),
-          entry->title ? entry->title : "");
+          g_ascii_formatd (buf, sizeof (buf), playlist->duration_format,
+              entry->duration / GST_SECOND), entry->title ? entry->title : "");
     }
 
     g_string_append_printf (playlist_str, "%s\n", entry->url);
