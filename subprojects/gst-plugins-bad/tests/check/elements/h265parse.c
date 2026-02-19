@@ -650,7 +650,7 @@ test_headers_outalign_nal (GstHarness * h)
    *
    * [0] https://gitlab.freedesktop.org/gstreamer/gstreamer/-/merge_requests/287
    */
-  pull_and_check (h, h265_128x128_slice_idr_n_lp, -1, 0);
+  pull_and_check (h, h265_128x128_slice_idr_n_lp, 10, 0);
 }
 
 static void
@@ -860,8 +860,8 @@ GST_START_TEST (test_sliced_nal_nal)
     pull_and_drop (h);
 
   /* but expect 2 slices */
-  pull_and_check (h, h265_128x128_slice_1_idr_n_lp, -1, 0);
-  pull_and_check (h, h265_128x128_slice_2_idr_n_lp, -1, 0);
+  pull_and_check (h, h265_128x128_slice_1_idr_n_lp, 10, 0);
+  pull_and_check (h, h265_128x128_slice_2_idr_n_lp, 10, 0);
 
   /* push some more */
   buf = wrap_buffer (h265_128x128_slice_1_idr_n_lp,
@@ -874,7 +874,7 @@ GST_START_TEST (test_sliced_nal_nal)
       sizeof (h265_128x128_slice_2_idr_n_lp), 100, 0);
   fail_unless_equals_int (gst_harness_push (h, buf), GST_FLOW_OK);
   fail_unless_equals_int (gst_harness_buffers_in_queue (h), 1);
-  pull_and_check (h, h265_128x128_slice_2_idr_n_lp, -1, 0);
+  pull_and_check (h, h265_128x128_slice_2_idr_n_lp, 100, 0);
 
   gst_harness_teardown (h);
 }
@@ -895,8 +895,8 @@ GST_START_TEST (test_sliced_au_nal)
     pull_and_drop (h);
 
   /* but expect 2 slices */
-  pull_and_check (h, h265_128x128_slice_1_idr_n_lp, -1, 0);
-  pull_and_check (h, h265_128x128_slice_2_idr_n_lp, -1, 0);
+  pull_and_check (h, h265_128x128_slice_1_idr_n_lp, 10, 0);
+  pull_and_check (h, h265_128x128_slice_2_idr_n_lp, 10, 0);
 
   /* push some more */
   buf = composite_buffer (100, 0, 2,
@@ -905,7 +905,7 @@ GST_START_TEST (test_sliced_au_nal)
   fail_unless_equals_int (gst_harness_push (h, buf), GST_FLOW_OK);
   fail_unless_equals_int (gst_harness_buffers_in_queue (h), 2);
   pull_and_check (h, h265_128x128_slice_1_idr_n_lp, 100, 0);
-  pull_and_check (h, h265_128x128_slice_2_idr_n_lp, -1, 0);
+  pull_and_check (h, h265_128x128_slice_2_idr_n_lp, 100, 0);
 
   gst_harness_teardown (h);
 }
