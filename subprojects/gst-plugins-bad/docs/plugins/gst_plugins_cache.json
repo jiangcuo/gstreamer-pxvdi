@@ -241020,6 +241020,76 @@
         "tracers": {},
         "url": "Unknown package origin"
     },
+    "qoi": {
+        "description": "QOI plugin library",
+        "elements": {
+            "qoidec": {
+                "author": "Abhay Chirania <a-chirania@ti.com>",
+                "description": "Decode a qoi video frame to a raw image",
+                "hierarchy": [
+                    "GstQoiDec",
+                    "GstVideoDecoder",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "interfaces": [
+                    "GstPreset"
+                ],
+                "klass": "Codec/Decoder/Image",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "image/qoi:\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "video/x-raw:\n         format: { RGBA, RGB }\n          width: [ 1, 20000 ]\n         height: [ 1, 20000 ]\n      framerate: [ 0/1, 2147483647/1 ]\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "rank": "primary"
+            },
+            "qoienc": {
+                "author": "Abhay Chirania <a-chirania@ti.com>",
+                "description": "Encode a video frame to .qoi",
+                "hierarchy": [
+                    "GstQoiEnc",
+                    "GstVideoEncoder",
+                    "GstElement",
+                    "GstObject",
+                    "GInitiallyUnowned",
+                    "GObject"
+                ],
+                "interfaces": [
+                    "GstPreset"
+                ],
+                "klass": "Codec/Encoder/Image",
+                "pad-templates": {
+                    "sink": {
+                        "caps": "video/x-raw:\n         format: { RGB, RGBA }\n          width: [ 1, 20000 ]\n         height: [ 1, 20000 ]\n      framerate: [ 0/1, 2147483647/1 ]\n",
+                        "direction": "sink",
+                        "presence": "always"
+                    },
+                    "src": {
+                        "caps": "image/qoi:\n          width: [ 1, 20000 ]\n         height: [ 1, 20000 ]\n      framerate: [ 0/1, 2147483647/1 ]\n",
+                        "direction": "src",
+                        "presence": "always"
+                    }
+                },
+                "rank": "primary"
+            }
+        },
+        "filename": "gstqoi",
+        "license": "LGPL",
+        "other-types": {},
+        "package": "GStreamer Bad Plug-ins",
+        "source": "gst-plugins-bad",
+        "tracers": {},
+        "url": "Unknown package origin"
+    },
     "qroverlay": {
         "description": "libqrencode qroverlay plugin",
         "elements": {

@@ -181,6 +181,7 @@ if host_machine.system() != 'windows'
     [['elements/zbar.c'], not zbar_dep.found(), [zbar_dep]],
     [['elements/zxing.c'], not zxing_dep.found(), [zxing_dep]],
     [['elements/lc3.c'], not lc3_dep.found(), [lc3_dep]],
+    [['elements/qoicodec.c']],
   ]
 endif
 
