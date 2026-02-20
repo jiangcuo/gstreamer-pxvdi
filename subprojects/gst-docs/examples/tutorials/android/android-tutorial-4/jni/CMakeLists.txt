@@ -23,15 +23,15 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${GSTREAMER_ROOT}/share/cmake")
 
 set(GSTREAMER_NDK_BUILD_PATH  "${GSTREAMER_ROOT}/share/gst-android/ndk-build/")
-include("${GSTREAMER_NDK_BUILD_PATH}/plugins.cmake")
-set(GSTREAMER_PLUGINS         ${GSTREAMER_PLUGINS_CORE} ${GSTREAMER_PLUGINS_PLAYBACK} ${GSTREAMER_PLUGINS_CODECS} ${GSTREAMER_PLUGINS_NET} ${GSTREAMER_PLUGINS_SYS})
-set(GStreamer_EXTRA_DEPS gstreamer-video-1.0)
+set(GSTREAMER_PLUGINS         playback autodetect opensles opengl
+    audioconvert audioresample coreelements deinterlace ogg soup theora typefindfunctions videoconvertscale videofilter volume vorbis
+)
 set(G_IO_MODULES openssl)
 find_library(ANDROID_LIB android REQUIRED)
 find_library(LOG_LIB log REQUIRED)
-find_package(GStreamerMobile COMPONENTS ${GSTREAMER_PLUGINS} fonts ca_certificates REQUIRED)
+find_package(GStreamerMobile COMPONENTS gstreamer-video-1.0 ${GSTREAMER_PLUGINS} fonts ca_certificates REQUIRED)
 
-add_library(tutorial-4 SHARED tutorial-4.c dummy.cpp)
+add_library(tutorial-4 SHARED tutorial-4.c)
 target_link_libraries(tutorial-4
     PUBLIC
         GStreamer::mobile
@@ -42,4 +42,5 @@ set_target_properties(tutorial-4
     PROPERTIES
         C_VISIBILITY_PRESET hidden
         CXX_VISIBILITY_PRESET hidden
+        LINKER_LANGUAGE CXX
 )

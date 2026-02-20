@@ -28,13 +28,14 @@ set(GSTREAMER_PLUGINS_CORE_CUSTOM coreelements app audioconvert audiorate audior
 set(GSTREAMER_PLUGINS_CODECS_CUSTOM videoparsersbad vpx opus audioparsers opusparse androidmedia)
 set(GSTREAMER_PLUGINS_NET_CUSTOM soup tcp rtsp rtp rtpmanager udp srtp webrtc dtls nice)
 set(GSTREAMER_PLUGINS         ${GSTREAMER_PLUGINS_CORE_CUSTOM} ${GSTREAMER_PLUGINS_CODECS_CUSTOM} ${GSTREAMER_PLUGINS_NET_CUSTOM} ${GSTREAMER_PLUGINS_ENCODING} ${GSTREAMER_PLUGINS_SYS} ${GSTREAMER_PLUGINS_PLAYBACK})
-set(GStreamer_EXTRA_DEPS gstreamer-webrtc-1.0 gstreamer-sdp-1.0 gstreamer-video-1.0 libsoup-3.0 json-glib-1.0 glib-2.0)
+set(GStreamer_EXTRA_DEPS libsoup-3.0 json-glib-1.0 glib-2.0)
 set(G_IO_MODULES openssl)
 find_library(ANDROID_LIB android REQUIRED)
 find_library(LOG_LIB log REQUIRED)
-find_package(GStreamerMobile COMPONENTS ${GSTREAMER_PLUGINS} fonts ca_certificates REQUIRED)
+set(GStreamer_Mobile_SYMBOLS json_ soup_ _SOUP_)
+find_package(GStreamerMobile COMPONENTS gstreamer-webrtc-1.0 gstreamer-sdp-1.0 gstreamer-video-1.0 ${GSTREAMER_PLUGINS} fonts ca_certificates REQUIRED)
 
-add_library(gstwebrtc SHARED webrtc.c dummy.cpp)
+add_library(gstwebrtc SHARED webrtc.c)
 target_link_libraries(gstwebrtc
     PUBLIC
         GStreamer::mobile
@@ -45,4 +46,5 @@ set_target_properties(gstwebrtc
     PROPERTIES
         C_VISIBILITY_PRESET hidden
         CXX_VISIBILITY_PRESET hidden
+        LINKER_LANGUAGE CXX
 )
