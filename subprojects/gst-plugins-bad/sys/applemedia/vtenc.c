@@ -96,7 +96,7 @@
  *
  * Apple VideoToolbox H265 encoder with alpha channel support.
  * This encoder can either use HW or a SW implementation depending on the device.
- * 
+ *
  * ## Example pipeline (assuming a PNG with an alpha channel as input)
  * |[
  * gst-launch-1.0 -v filesrc location=test.png ! pngdec ! imagefreeze num-buffers=1000 ! videoconvert ! vtenc_h265a ! qtmux ! filesink location=out.mov
@@ -111,7 +111,7 @@
  *
  * Apple VideoToolbox H265 HW-only encoder with alpha channel support.
  * Currently only available on macOS.
- * 
+ *
  * ## Example pipeline (assuming a PNG with an alpha channel as input)
  * |[
  * gst-launch-1.0 -v filesrc location=test.png ! pngdec ! imagefreeze num-buffers=1000 ! videoconvert ! vtenc_h265a ! qtmux ! filesink location=out.mov
@@ -127,9 +127,11 @@
 #include "vtenc.h"
 
 #include "coremediabuffer.h"
-#ifdef HAVE_IOS
+
+#if !TARGET_OS_OSX
 #include "corevideobuffer.h"
 #endif
+
 #include "vtutil.h"
 #include "helpers.h"
 #include <gst/pbutils/codec-utils.h>
@@ -261,7 +263,7 @@ static gboolean gst_vtenc_buffer_is_keyframe (GstVTEnc * self,
     CMSampleBufferRef sbuf);
 
 
-#ifndef HAVE_IOS
+#if TARGET_OS_OSX
 static GstVTEncFrame *gst_vtenc_frame_new (GstBuffer * buf,
     GstVideoInfo * videoinfo);
 static void gst_vtenc_frame_free (GstVTEncFrame * frame);
@@ -317,7 +319,7 @@ gst_vtenc_base_init (GstVTEncClass * klass)
 
   {
     GstCaps *caps = gst_static_caps_get (&sink_caps);
-#ifndef HAVE_IOS
+#if TARGET_OS_OSX
     gboolean enable_argb = TRUE;
     int retval;
     char cpu_name[30];
@@ -1490,7 +1492,7 @@ gst_vtenc_create_session (GstVTEnc * self)
   const GstVTEncoderDetails *codec_details =
       GST_VTENC_CLASS_GET_CODEC_DETAILS (G_OBJECT_GET_CLASS (self));
 
-#ifndef HAVE_IOS
+#if TARGET_OS_OSX
   /* Apple's M1 hardware encoding fails when provided with an interlaced ProRes source.
    * It's most likely a bug in VideoToolbox, as no such limitation has been officially mentioned anywhere.
    * For now let's disable HW encoding entirely when such case occurs. */
@@ -1774,7 +1776,7 @@ gst_vtenc_session_configure_bitrate (GstVTEnc * self,
     /*
      * In addition to the OS requirements, CBR also requires Apple Silicon
      */
-    if (__builtin_available (macOS 13.0, iOS 16.0, *)) {
+    if (__builtin_available (macOS 13.0, iOS 16.0, tvOS 16.0, visionOS 1.0, *)) {
       key = kVTCompressionPropertyKey_ConstantBitRate;
     } else
 #endif
@@ -2125,7 +2127,7 @@ gst_vtenc_encode_frame (GstVTEnc * self, GstVideoCodecFrame * frame)
   if (meta != NULL) {
     pbuf = gst_core_media_buffer_get_pixel_buffer (frame->input_buffer);
   }
-#ifdef HAVE_IOS
+#if !TARGET_OS_OSX
   if (pbuf == NULL) {
     GstVideoFrame inframe, outframe;
     GstBuffer *outbuf;
@@ -2243,7 +2245,7 @@ gst_vtenc_encode_frame (GstVTEnc * self, GstVideoCodecFrame * frame)
    * When paired with a fast enough source like videotestsrc, this can result in
    * a ton of memory being taken up by frames inside the encoder, eventually killing
    * the process because of OOM.
-   * 
+   *
    * The workaround here tries to block until the number of pending frames falls
    * below a certain threshold. Best we can do until Apple fixes this. */
   if (self->specific_format_id == kCMVideoCodecType_HEVCWithAlpha) {
@@ -2457,7 +2459,7 @@ gst_vtenc_output_loop (GstVTEnc * self)
   GST_VIDEO_ENCODER_STREAM_LOCK (self);
   self->downstream_ret = ret;
 
-  /* We need to empty the queue immediately so that enqueue_buffer() 
+  /* We need to empty the queue immediately so that enqueue_buffer()
    * can push out the current buffer, otherwise it can block other
    * encoder callbacks completely */
   if (ret != GST_FLOW_OK) {
@@ -2507,7 +2509,7 @@ gst_vtenc_buffer_is_keyframe (GstVTEnc * self, CMSampleBufferRef sbuf)
   return result;
 }
 
-#ifndef HAVE_IOS
+#if TARGET_OS_OSX
 static GstVTEncFrame *
 gst_vtenc_frame_new (GstBuffer * buf, GstVideoInfo * video_info)
 {
@@ -2541,7 +2543,7 @@ gst_pixel_buffer_release_cb (void *releaseRefCon, const void *dataPtr,
 }
 #endif
 
-static void
+static gboolean
 gst_vtenc_register (GstPlugin * plugin,
     const GstVTEncoderDetails * codec_details)
 {
@@ -2573,44 +2575,150 @@ gst_vtenc_register (GstPlugin * plugin,
   }
 
   g_free (type_name);
+
+  return result;
 }
 
-static const GstVTEncoderDetails gst_vtenc_codecs[] = {
-  {"H.264", "h264", "video/x-h264",
-        "Ole André Vadla Ravnås <oleavr@soundrop.com>, "
-        "Dominik Röttsches <dominik.rottsches@intel.com>",
-      kCMVideoCodecType_H264, FALSE},
-  {"H.265/HEVC", "h265", "video/x-h265",
-        "Piotr Brzeziński <piotr@centricular.com>",
-      kCMVideoCodecType_HEVC, FALSE},
-  {"H.265/HEVC with alpha", "h265a", "video/x-h265",
-        "Piotr Brzeziński <piotr@centricular.com>",
-      kCMVideoCodecType_HEVCWithAlpha, FALSE},
-#ifndef HAVE_IOS
-  {"H.264 (HW only)", "h264_hw", "video/x-h264",
-        "Ole André Vadla Ravnås <oleavr@soundrop.com>, "
-        "Dominik Röttsches <dominik.rottsches@intel.com>",
-      kCMVideoCodecType_H264, TRUE},
-  {"H.265/HEVC (HW only)", "h265_hw", "video/x-h265",
-        "Piotr Brzeziński <piotr@centricular.com>",
-      kCMVideoCodecType_HEVC, TRUE},
-  {"H.265/HEVC with alpha (HW only)", "h265a_hw", "video/x-h265",
-        "Piotr Brzeziński <piotr@centricular.com>",
-      kCMVideoCodecType_HEVCWithAlpha, TRUE},
-#endif
-  {"Apple ProRes", "prores", "video/x-prores",
-        "Nirbheek Chauhan <nirbheek@centricular.com>",
-      GST_kCMVideoCodecType_Some_AppleProRes, FALSE},
-};
+static void
+gst_vtenc_init_once (void)
+{
+  static gsize init_once = 0;
 
-void
+  if (g_once_init_enter (&init_once)) {
+    gst_applemedia_init_once ();
+    GST_DEBUG_CATEGORY_INIT (gst_vtenc_debug, "vtenc", 0,
+        "Apple VideoToolbox Encoder Wrapper");
+    g_once_init_leave (&init_once, 1);
+  }
+}
+
+static gboolean
+gst_vtenc_register_h264 (GstPlugin * plugin)
+{
+  gst_vtenc_init_once ();
+
+  static const GstVTEncoderDetails codec = {
+    "H.264", "h264", "video/x-h264",
+    "Ole André Vadla Ravnås <oleavr@soundrop.com>, "
+        "Dominik Röttsches <dominik.rottsches@intel.com>",
+    kCMVideoCodecType_H264, FALSE
+  };
+
+  return gst_vtenc_register (plugin, &codec);
+}
+
+static gboolean
+gst_vtenc_register_h265 (GstPlugin * plugin)
+{
+  gst_vtenc_init_once ();
+
+  static const GstVTEncoderDetails codec = {
+    "H.265/HEVC", "h265", "video/x-h265",
+    "Piotr Brzeziński <piotr@centricular.com>",
+    kCMVideoCodecType_HEVC, FALSE
+  };
+
+  return gst_vtenc_register (plugin, &codec);
+}
+
+static gboolean
+gst_vtenc_register_h265a (GstPlugin * plugin)
+{
+  gst_vtenc_init_once ();
+
+  static const GstVTEncoderDetails codec = {
+    "H.265/HEVC with alpha", "h265a", "video/x-h265",
+    "Piotr Brzeziński <piotr@centricular.com>",
+    kCMVideoCodecType_HEVCWithAlpha, FALSE
+  };
+
+  return gst_vtenc_register (plugin, &codec);
+}
+
+#if TARGET_OS_OSX
+static gboolean
+gst_vtenc_register_h264_hw (GstPlugin * plugin)
+{
+  gst_vtenc_init_once ();
+
+  static const GstVTEncoderDetails codec = {
+    "H.264 (HW only)", "h264_hw", "video/x-h264",
+    "Ole André Vadla Ravnås <oleavr@soundrop.com>, "
+        "Dominik Röttsches <dominik.rottsches@intel.com>",
+    kCMVideoCodecType_H264, TRUE
+  };
+
+  return gst_vtenc_register (plugin, &codec);
+}
+
+static gboolean
+gst_vtenc_register_h265_hw (GstPlugin * plugin)
+{
+  gst_vtenc_init_once ();
+
+  static const GstVTEncoderDetails codec = {
+    "H.265/HEVC (HW only)", "h265_hw", "video/x-h265",
+    "Piotr Brzeziński <piotr@centricular.com>",
+    kCMVideoCodecType_HEVC, TRUE
+  };
+
+  return gst_vtenc_register (plugin, &codec);
+}
+
+static gboolean
+gst_vtenc_register_h265a_hw (GstPlugin * plugin)
+{
+  gst_vtenc_init_once ();
+
+  static const GstVTEncoderDetails codec = {
+    "H.265/HEVC with alpha (HW only)", "h265a_hw", "video/x-h265",
+    "Piotr Brzeziński <piotr@centricular.com>",
+    kCMVideoCodecType_HEVCWithAlpha, TRUE
+  };
+
+  return gst_vtenc_register (plugin, &codec);
+}
+#endif
+
+static gboolean
+gst_vtenc_register_prores (GstPlugin * plugin)
+{
+  gst_vtenc_init_once ();
+
+  static const GstVTEncoderDetails codec = {
+    "Apple ProRes", "prores", "video/x-prores",
+    "Nirbheek Chauhan <nirbheek@centricular.com>",
+    GST_kCMVideoCodecType_Some_AppleProRes, FALSE
+  };
+
+  return gst_vtenc_register (plugin, &codec);
+}
+
+GST_ELEMENT_REGISTER_DEFINE_CUSTOM (vtenc_h264, gst_vtenc_register_h264);
+GST_ELEMENT_REGISTER_DEFINE_CUSTOM (vtenc_h265, gst_vtenc_register_h265);
+GST_ELEMENT_REGISTER_DEFINE_CUSTOM (vtenc_h265a, gst_vtenc_register_h265a);
+#if TARGET_OS_OSX
+GST_ELEMENT_REGISTER_DEFINE_CUSTOM (vtenc_h264_hw, gst_vtenc_register_h264_hw);
+GST_ELEMENT_REGISTER_DEFINE_CUSTOM (vtenc_h265_hw, gst_vtenc_register_h265_hw);
+GST_ELEMENT_REGISTER_DEFINE_CUSTOM (vtenc_h265a_hw,
+    gst_vtenc_register_h265a_hw);
+#endif
+GST_ELEMENT_REGISTER_DEFINE_CUSTOM (vtenc_prores, gst_vtenc_register_prores);
+
+gboolean
 gst_vtenc_register_elements (GstPlugin * plugin)
 {
-  guint i;
+  gboolean ret = FALSE;
 
-  GST_DEBUG_CATEGORY_INIT (gst_vtenc_debug, "vtenc",
-      0, "Apple VideoToolbox Encoder Wrapper");
+  ret |= GST_ELEMENT_REGISTER (vtenc_h264, plugin);
+  ret |= GST_ELEMENT_REGISTER (vtenc_h265, plugin);
+  ret |= GST_ELEMENT_REGISTER (vtenc_h265a, plugin);
+#if TARGET_OS_OSX
+  ret |= GST_ELEMENT_REGISTER (vtenc_h264_hw, plugin);
+  ret |= GST_ELEMENT_REGISTER (vtenc_h265_hw, plugin);
+  ret |= GST_ELEMENT_REGISTER (vtenc_h265a_hw, plugin);
+#endif
+  ret |= GST_ELEMENT_REGISTER (vtenc_prores, plugin);
 
-  for (i = 0; i != G_N_ELEMENTS (gst_vtenc_codecs); i++)
-    gst_vtenc_register (plugin, &gst_vtenc_codecs[i]);
+  return ret;
 }
