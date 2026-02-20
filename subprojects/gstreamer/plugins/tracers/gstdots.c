@@ -185,7 +185,7 @@ try_create_pipeline_snapshot_tracer (GstDotsTracer * self)
   feature = gst_registry_lookup_feature (registry, "pipeline-snapshot");
 
   if (!feature) {
-    GST_WARNING ("pipeline-snapshot tracer not found. \
+    GST_INFO ("pipeline-snapshot tracer not found. \
 Please ensure that the `rstracers` plugin is installed.");
     return FALSE;
   }
