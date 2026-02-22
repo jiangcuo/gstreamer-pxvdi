@@ -99,6 +99,13 @@ typedef enum
   GST_AV1_PARSE_ALIGN_ANNEX_B,
 } GstAV1ParseAligment;
 
+typedef enum
+{
+  GST_AV1_PARSE_STREAM_FORMAT_ERROR = -1,
+  GST_AV1_PARSE_STREAM_FORMAT_OBU,
+  GST_AV1_PARSE_STREAM_FORMAT_ANNEX_B,
+} GstAV1ParseStreamFormat;
+
 struct _GstAV1Parse
 {
   GstBaseParse parent;
@@ -124,8 +131,10 @@ struct _GstAV1Parse
   gboolean has_input_fps;
 
   GstAV1ParseAligment in_align;
+  GstAV1ParseStreamFormat in_stream_format;
   gboolean detect_annex_b;
   GstAV1ParseAligment align;
+  GstAV1ParseStreamFormat stream_format;
 
   GstAV1Parser *parser;
   GstAdapter *cache_out;
@@ -339,6 +348,8 @@ gst_av1_parse_reset (GstAV1Parse * self)
   self->bit_depth = 0;
   self->align = GST_AV1_PARSE_ALIGN_NONE;
   self->in_align = GST_AV1_PARSE_ALIGN_NONE;
+  self->stream_format = GST_AV1_PARSE_STREAM_FORMAT_OBU;
+  self->in_stream_format = GST_AV1_PARSE_STREAM_FORMAT_OBU;
   self->detect_annex_b = FALSE;
   self->discont = TRUE;
   self->header = FALSE;
@@ -546,6 +557,20 @@ gst_av1_parse_profile_from_string (const gchar * profile)
 }
 
 static const gchar *
+gst_av1_parse_stream_format_to_string (GstAV1ParseStreamFormat stream_format)
+{
+  switch (stream_format) {
+    case GST_AV1_PARSE_STREAM_FORMAT_OBU:
+      return "obu-stream";
+    case GST_AV1_PARSE_STREAM_FORMAT_ANNEX_B:
+      return "annexb";
+    default:
+      return "unrecognized steam format";
+      break;
+  }
+}
+
+static const gchar *
 gst_av1_parse_alignment_to_steam_format_string (GstAV1ParseAligment align)
 {
   switch (align) {
@@ -586,6 +611,23 @@ gst_av1_parse_alignment_to_string (GstAV1ParseAligment align)
   }
 
   return NULL;
+}
+
+static GstAV1ParseStreamFormat
+gst_av1_parse_stream_format_from_string (const gchar * stream_format)
+{
+  /* OBU stream is the default stream format. */
+  if (!stream_format)
+    return GST_AV1_PARSE_STREAM_FORMAT_OBU;
+
+  if (g_strcmp0 (stream_format, "annexb") == 0) {
+    return GST_AV1_PARSE_STREAM_FORMAT_ANNEX_B;
+  } else if (g_strcmp0 (stream_format, "obu-stream") == 0) {
+    return GST_AV1_PARSE_STREAM_FORMAT_OBU;
+  }
+
+  /* Unrecognized stream format. */
+  return GST_AV1_PARSE_STREAM_FORMAT_ERROR;
 }
 
 static GstAV1ParseAligment
@@ -915,6 +957,35 @@ gst_av1_parse_update_src_caps (GstAV1Parse * self, GstCaps * caps)
   gst_caps_unref (sink_caps);
 
   self->update_caps = FALSE;
+}
+
+static gboolean
+is_valid_align_and_stream_format (GstAV1ParseAligment align,
+    GstAV1ParseStreamFormat stream_format, gboolean is_src)
+{
+  if (is_src) {
+    if (align <= GST_AV1_PARSE_ALIGN_NONE)
+      return FALSE;
+  } else {
+    /* NONE is allown for input to guess. */
+    if (align == GST_AV1_PARSE_ALIGN_ERROR)
+      return FALSE;
+  }
+
+  if (stream_format == GST_AV1_PARSE_STREAM_FORMAT_ERROR)
+    return FALSE;
+
+  /* We only output annex-b stream in TU alignment */
+  if (is_src && stream_format == GST_AV1_PARSE_STREAM_FORMAT_ANNEX_B &&
+      align != GST_AV1_PARSE_ALIGN_TEMPORAL_UNIT)
+    return FALSE;
+
+  /* Unknow input alignment with stream format of annex-b is not allown */
+  if (!is_src && align == GST_AV1_PARSE_ALIGN_NONE &&
+      stream_format == GST_AV1_PARSE_STREAM_FORMAT_ANNEX_B)
+    return FALSE;
+
+  return TRUE;
 }
 
 /* check downstream caps to configure format and alignment */
