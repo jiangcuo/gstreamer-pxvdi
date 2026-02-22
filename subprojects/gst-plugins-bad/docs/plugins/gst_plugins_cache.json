@@ -246958,7 +246958,7 @@
                         "writable": true
                     },
                     "localport": {
-                        "blurb": "Local port to bind",
+                        "blurb": "Local port to bind (0 = allocate)",
                         "conditionally-available": false,
                         "construct": false,
                         "construct-only": false,
@@ -247218,7 +247218,7 @@
                         "writable": true
                     },
                     "localport": {
-                        "blurb": "Local port to bind",
+                        "blurb": "Local port to bind (0 = allocate)",
                         "conditionally-available": false,
                         "construct": false,
                         "construct-only": false,
@@ -247514,7 +247514,7 @@
                         "writable": true
                     },
                     "localport": {
-                        "blurb": "Local port to bind",
+                        "blurb": "Local port to bind (0 = allocate)",
                         "conditionally-available": false,
                         "construct": false,
                         "construct-only": false,
@@ -247763,7 +247763,7 @@
                         "writable": true
                     },
                     "localport": {
-                        "blurb": "Local port to bind",
+                        "blurb": "Local port to bind (0 = allocate)",
                         "conditionally-available": false,
                         "construct": false,
                         "construct-only": false,
