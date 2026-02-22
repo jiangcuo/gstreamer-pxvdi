@@ -27,8 +27,8 @@
 #include <gst/pbutils/pbutils.h>
 #include <gst/video/video.h>
 #include <gst/video/video-sei.h>
+#include <gst/video/gstvideolcevc.h>
 #include <gst/base/gstbitreader.h>
-#include <gst/codecparsers/gstlcevcmeta.h>
 #include <gstvideoparseutils.h>
 
 GST_DEBUG_CATEGORY_EXTERN (videoparseutils_debug);
@@ -249,6 +249,19 @@ gst_video_parse_user_data (GstElement * elt, GstVideoParseUserData * user_data,
       }
       if (!gst_byte_reader_get_data (br, bar_size, &data))
         break;
+
+      /* LCEVC enhancement data in SEI should always be in Annex-B format */
+      if (bar_size >= 3 &&
+          (GST_READ_UINT24_BE (data) == 1 || GST_READ_UINT24_LE (data) == 1)) {
+        user_data->lcevc_prefix_size = 3;
+      } else if (bar_size >= 4 &&
+          (GST_READ_UINT32_BE (data) == 1 || GST_READ_UINT32_LE (data) == 1)) {
+        user_data->lcevc_prefix_size = 4;
+      } else {
+        GST_WARNING_OBJECT (elt, "Invalid LCEVC data format, ignoring");
+        break;
+      }
+
       g_clear_pointer (&user_data->lcevc_enhancement_data, gst_buffer_unref);
       user_data->lcevc_enhancement_data =
           gst_buffer_new_memdup (data, bar_size);
@@ -311,13 +324,16 @@ gst_video_push_user_data (GstElement * elt, GstVideoParseUserData * user_data,
 
   /* 4. handle LCEVC */
   if (user_data->lcevc_enhancement_data) {
-    if (!gst_buffer_get_meta (buf, GST_LCEVC_META_API_TYPE)) {
-      gst_buffer_add_lcevc_meta (buf, user_data->lcevc_enhancement_data);
+    if (!gst_buffer_get_meta (buf, GST_VIDEO_LCEVC_META_API_TYPE)) {
+      gst_buffer_add_video_lcevc_meta (buf,
+          GST_VIDEO_LCEVC_FORMAT_BYTE_STREAM, user_data->lcevc_prefix_size,
+          user_data->lcevc_enhancement_data);
     } else {
       GST_DEBUG_OBJECT (elt, "LCEVC data already found on buffer, "
           "discarding to avoid duplication");
     }
 
+    user_data->lcevc_prefix_size = 0;
     g_clear_pointer (&user_data->lcevc_enhancement_data, gst_buffer_unref);
   }
 }
@@ -484,6 +500,7 @@ gst_video_clear_user_data (GstVideoParseUserData * user_data, gboolean free)
   user_data->closedcaptions_size = 0;
   user_data->bar_data_size = 0;
   user_data->active_format_flag = 0;
+  user_data->lcevc_prefix_size = 0;
   if (free)
     g_clear_pointer (&user_data->lcevc_enhancement_data, gst_buffer_unref);
 }

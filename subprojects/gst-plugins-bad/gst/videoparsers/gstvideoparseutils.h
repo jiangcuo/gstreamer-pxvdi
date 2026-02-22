@@ -170,6 +170,7 @@ typedef struct
 
   /* pending LCEVC data */
   GstBuffer *lcevc_enhancement_data;
+  gint lcevc_prefix_size;
 
 } GstVideoParseUserData;
 
