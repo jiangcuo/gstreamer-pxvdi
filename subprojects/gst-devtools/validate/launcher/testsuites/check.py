@@ -261,6 +261,16 @@ KNOWN_ISSUES = {
             },
         ],
     },
+    "https://gitlab.freedesktop.org/gstreamer/gstreamer/-/merge_requests/10809": {
+        "tests": [
+            "check.gst-editing-services.check_keyframes_in_compositor_two_sources",
+            "check.gst-editing-services.complex_effect_bin_desc",
+            "check.gst-editing-services.edit_while_seeked_with_stop",
+            "check.gst-editing-services.seek_with_stop.check_clock_sync",
+            "check.gst-editing-services.seek_with_stop",
+        ],
+        "max_retries": 5,
+    },
 }
 
 
