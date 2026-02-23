@@ -1,11 +1,25 @@
 validate.dash.playback.change_state_intensive.dash_exMPD_BIP_TC1
+validate.dash.playback.change_state_intensive.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
 validate.dash.playback.fast_forward.dash_exMPD_BIP_TC1
+validate.dash.playback.fast_forward.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
 validate.dash.playback.play_15s.dash_exMPD_BIP_TC1
+validate.dash.playback.play_15s.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
 validate.dash.playback.reverse_playback.dash_exMPD_BIP_TC1
+validate.dash.playback.reverse_playback.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
 validate.dash.playback.scrub_forward_seeking.dash_exMPD_BIP_TC1
+validate.dash.playback.scrub_forward_seeking.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
 validate.dash.playback.seek_backward.dash_exMPD_BIP_TC1
+validate.dash.playback.seek_backward.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
 validate.dash.playback.seek_forward.dash_exMPD_BIP_TC1
+validate.dash.playback.seek_forward.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
 validate.dash.playback.seek_with_stop.dash_exMPD_BIP_TC1
+validate.dash.playback.seek_with_stop.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
+validate.dash.transcode.to_mp3_and_h264_in_mp4.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
+validate.dash.transcode.to_rawaudio_and_prores_in_quicktime.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
+validate.dash.transcode.to_vorbis_and_h264_in_mkv.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
+validate.dash.transcode.to_vorbis_and_theora_in_ogg.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
+validate.dash.transcode.to_vorbis_and_vp8_in_webm.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
+validate.dash.transcode.to_vorbis_and_vp9_in_webm.mp4box-tfdt-per-segment-not-per-fragment_dash_mpd
 validate.file.audiomixer.simple.fast_forward.basic
 validate.file.audiomixer.simple.play_15s.basic
 validate.file.audiomixer.simple.scrub_forward_seeking.basic
@@ -42,6 +56,7 @@ validate.file.media_check.fragmented_nonseekable_sink_mp4
 validate.file.media_check.mp3_h264_0_mp4
 validate.file.media_check.mp3_h264_1_mp4
 validate.file.media_check.mp3_h265_0_mp4
+validate.file.media_check.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.media_check.numerated_frames_blue_ogv
 validate.file.media_check.op1a-mpeg2-wave_hd_mxf
 validate.file.media_check.op1a-pal-mpeg2_mxf
@@ -82,6 +97,7 @@ validate.file.playback.change_state_intensive.fragmented_nonseekable_sink_mp4
 validate.file.playback.change_state_intensive.mp3_h264_0_mp4
 validate.file.playback.change_state_intensive.mp3_h264_1_mp4
 validate.file.playback.change_state_intensive.mp3_h265_0_mp4
+validate.file.playback.change_state_intensive.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.playback.change_state_intensive.numerated_frames_blue_ogv
 validate.file.playback.change_state_intensive.op1a-mpeg2-wave_hd_mxf
 validate.file.playback.change_state_intensive.op1a-pal-mpeg2_mxf
@@ -119,6 +135,7 @@ validate.file.playback.fast_forward.cm5000_hevc_1080i_colorbars_ts
 validate.file.playback.fast_forward.mp3_h264_0_mp4
 validate.file.playback.fast_forward.mp3_h264_1_mp4
 validate.file.playback.fast_forward.mp3_h265_0_mp4
+validate.file.playback.fast_forward.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.playback.fast_forward.opus_1_ogg
 validate.file.playback.fast_forward.raw_h264_0_mp4
 validate.file.playback.fast_forward.raw_h264_1_mp4
@@ -143,6 +160,7 @@ validate.file.playback.play_15s.fragmented_nonseekable_sink_mp4
 validate.file.playback.play_15s.mp3_h264_0_mp4
 validate.file.playback.play_15s.mp3_h264_1_mp4
 validate.file.playback.play_15s.mp3_h265_0_mp4
+validate.file.playback.play_15s.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.playback.play_15s.numerated_frames_blue_ogv
 validate.file.playback.play_15s.op1a-mpeg2-wave_hd_mxf
 validate.file.playback.play_15s.op1a-pal-mpeg2_mxf
@@ -178,6 +196,7 @@ validate.file.playback.reverse_playback.bowlerhatdancer_sleepytom_SGP_mjpeg_avi
 validate.file.playback.reverse_playback.mp3_h264_0_mp4
 validate.file.playback.reverse_playback.mp3_h264_1_mp4
 validate.file.playback.reverse_playback.mp3_h265_0_mp4
+validate.file.playback.reverse_playback.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.playback.reverse_playback.numerated_frames_blue_ogv
 validate.file.playback.reverse_playback.opus_1_ogg
 validate.file.playback.reverse_playback.raw_h264_0_mp4
@@ -196,6 +215,7 @@ validate.file.playback.scrub_forward_seeking.cm5000_hevc_1080i_colorbars_ts
 validate.file.playback.scrub_forward_seeking.mp3_h264_0_mp4
 validate.file.playback.scrub_forward_seeking.mp3_h264_1_mp4
 validate.file.playback.scrub_forward_seeking.mp3_h265_0_mp4
+validate.file.playback.scrub_forward_seeking.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.playback.scrub_forward_seeking.numerated_frames_blue_ogv
 validate.file.playback.scrub_forward_seeking.op1a-mpeg2-wave_hd_mxf
 validate.file.playback.scrub_forward_seeking.op1a-pal-mpeg2_mxf
@@ -232,6 +252,7 @@ validate.file.playback.seek_backward.cm5000_hevc_1080i_colorbars_ts
 validate.file.playback.seek_backward.mp3_h264_0_mp4
 validate.file.playback.seek_backward.mp3_h264_1_mp4
 validate.file.playback.seek_backward.mp3_h265_0_mp4
+validate.file.playback.seek_backward.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.playback.seek_backward.numerated_frames_blue_ogv
 validate.file.playback.seek_backward.op1a-mpeg2-wave_hd_mxf
 validate.file.playback.seek_backward.op1a-pal-mpeg2_mxf
@@ -268,6 +289,7 @@ validate.file.playback.seek_forward.cm5000_hevc_1080i_colorbars_ts
 validate.file.playback.seek_forward.mp3_h264_0_mp4
 validate.file.playback.seek_forward.mp3_h264_1_mp4
 validate.file.playback.seek_forward.mp3_h265_0_mp4
+validate.file.playback.seek_forward.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.playback.seek_forward.numerated_frames_blue_ogv
 validate.file.playback.seek_forward.op1a-mpeg2-wave_hd_mxf
 validate.file.playback.seek_forward.op1a-pal-mpeg2_mxf
@@ -304,6 +326,7 @@ validate.file.playback.seek_with_stop.cm5000_hevc_1080i_colorbars_ts
 validate.file.playback.seek_with_stop.mp3_h264_0_mp4
 validate.file.playback.seek_with_stop.mp3_h264_1_mp4
 validate.file.playback.seek_with_stop.mp3_h265_0_mp4
+validate.file.playback.seek_with_stop.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.playback.seek_with_stop.numerated_frames_blue_ogv
 validate.file.playback.seek_with_stop.op1a-mpeg2-wave_hd_mxf
 validate.file.playback.seek_with_stop.op2b-mpeg2-wave_hd_mxf
@@ -356,6 +379,7 @@ validate.file.transcode.to_mp3_and_h264_in_mp4.fragmented_nonseekable_sink_mp4
 validate.file.transcode.to_mp3_and_h264_in_mp4.mp3_h264_0_mp4
 validate.file.transcode.to_mp3_and_h264_in_mp4.mp3_h264_1_mp4
 validate.file.transcode.to_mp3_and_h264_in_mp4.mp3_h265_0_mp4
+validate.file.transcode.to_mp3_and_h264_in_mp4.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.transcode.to_mp3_and_h264_in_mp4.numerated_frames_blue_ogv
 validate.file.transcode.to_mp3_and_h264_in_mp4.opus_1_ogg
 validate.file.transcode.to_mp3_and_h264_in_mp4.opus_vp9-alpha_webm
@@ -380,6 +404,7 @@ validate.file.transcode.to_rawaudio_and_prores_in_quicktime.fragmented_nonseekab
 validate.file.transcode.to_rawaudio_and_prores_in_quicktime.mp3_h264_0_mp4
 validate.file.transcode.to_rawaudio_and_prores_in_quicktime.mp3_h264_1_mp4
 validate.file.transcode.to_rawaudio_and_prores_in_quicktime.mp3_h265_0_mp4
+validate.file.transcode.to_rawaudio_and_prores_in_quicktime.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.transcode.to_rawaudio_and_prores_in_quicktime.numerated_frames_blue_ogv
 validate.file.transcode.to_rawaudio_and_prores_in_quicktime.opus_1_ogg
 validate.file.transcode.to_rawaudio_and_prores_in_quicktime.opus_vp9-alpha_webm
@@ -404,6 +429,7 @@ validate.file.transcode.to_vorbis_and_h264_in_mkv.fragmented_nonseekable_sink_mp
 validate.file.transcode.to_vorbis_and_h264_in_mkv.mp3_h264_0_mp4
 validate.file.transcode.to_vorbis_and_h264_in_mkv.mp3_h264_1_mp4
 validate.file.transcode.to_vorbis_and_h264_in_mkv.mp3_h265_0_mp4
+validate.file.transcode.to_vorbis_and_h264_in_mkv.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.transcode.to_vorbis_and_h264_in_mkv.numerated_frames_blue_ogv
 validate.file.transcode.to_vorbis_and_h264_in_mkv.opus_1_ogg
 validate.file.transcode.to_vorbis_and_h264_in_mkv.opus_vp9-alpha_webm
@@ -428,6 +454,7 @@ validate.file.transcode.to_vorbis_and_theora_in_ogg.fragmented_nonseekable_sink_
 validate.file.transcode.to_vorbis_and_theora_in_ogg.mp3_h264_0_mp4
 validate.file.transcode.to_vorbis_and_theora_in_ogg.mp3_h264_1_mp4
 validate.file.transcode.to_vorbis_and_theora_in_ogg.mp3_h265_0_mp4
+validate.file.transcode.to_vorbis_and_theora_in_ogg.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.transcode.to_vorbis_and_theora_in_ogg.numerated_frames_blue_ogv
 validate.file.transcode.to_vorbis_and_theora_in_ogg.opus_1_ogg
 validate.file.transcode.to_vorbis_and_theora_in_ogg.opus_vp9-alpha_webm
@@ -451,6 +478,7 @@ validate.file.transcode.to_vorbis_and_vp8_in_webm.fragmented_nonseekable_sink_mp
 validate.file.transcode.to_vorbis_and_vp8_in_webm.mp3_h264_0_mp4
 validate.file.transcode.to_vorbis_and_vp8_in_webm.mp3_h264_1_mp4
 validate.file.transcode.to_vorbis_and_vp8_in_webm.mp3_h265_0_mp4
+validate.file.transcode.to_vorbis_and_vp8_in_webm.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.transcode.to_vorbis_and_vp8_in_webm.numerated_frames_blue_ogv
 validate.file.transcode.to_vorbis_and_vp8_in_webm.opus_1_ogg
 validate.file.transcode.to_vorbis_and_vp8_in_webm.opus_vp9-alpha_webm
@@ -475,6 +503,7 @@ validate.file.transcode.to_vorbis_and_vp9_in_webm.fragmented_nonseekable_sink_mp
 validate.file.transcode.to_vorbis_and_vp9_in_webm.mp3_h264_0_mp4
 validate.file.transcode.to_vorbis_and_vp9_in_webm.mp3_h264_1_mp4
 validate.file.transcode.to_vorbis_and_vp9_in_webm.mp3_h265_0_mp4
+validate.file.transcode.to_vorbis_and_vp9_in_webm.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.file.transcode.to_vorbis_and_vp9_in_webm.numerated_frames_blue_ogv
 validate.file.transcode.to_vorbis_and_vp9_in_webm.opus_1_ogg
 validate.file.transcode.to_vorbis_and_vp9_in_webm.opus_vp9-alpha_webm
@@ -589,7 +618,16 @@ validate.imagesequence.transcode.to_vorbis_and_h264_in_mkv.00000_jpeg
 validate.imagesequence.transcode.to_vorbis_and_theora_in_ogg.00000_jpeg
 validate.imagesequence.transcode.to_vorbis_and_vp8_in_webm.00000_jpeg
 validate.imagesequence.transcode.to_vorbis_and_vp9_in_webm.00000_jpeg
+validate.pushfile.media_check.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
+validate.pushfile.playback.change_state_intensive.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+validate.pushfile.playback.play_15s.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+validate.pushfile.transcode.to_mp3_and_h264_in_mp4.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+validate.pushfile.transcode.to_rawaudio_and_prores_in_quicktime.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+validate.pushfile.transcode.to_vorbis_and_h264_in_mkv.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+validate.pushfile.transcode.to_vorbis_and_theora_in_ogg.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+validate.pushfile.transcode.to_vorbis_and_vp8_in_webm.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+validate.pushfile.transcode.to_vorbis_and_vp9_in_webm.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
 ~validate.rtsp.playback.change_state_intensive.GH1_00094_1920x1280_MTS
 ~validate.rtsp.playback.change_state_intensive.bowlerhatdancer_sleepytom_SGP_mjpeg_avi
 ~validate.rtsp.playback.change_state_intensive.cm5000_hevc_1080i_colorbars_ts
@@ -597,6 +635,8 @@ validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
 ~validate.rtsp.playback.change_state_intensive.mp3_h264_0_mp4
 ~validate.rtsp.playback.change_state_intensive.mp3_h264_1_mp4
 ~validate.rtsp.playback.change_state_intensive.mp3_h265_0_mp4
+~validate.rtsp.playback.change_state_intensive.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+~validate.rtsp.playback.change_state_intensive.mp4box-tfdt-per-segment-not-per-fragment_mp4
 ~validate.rtsp.playback.change_state_intensive.numerated_frames_blue_ogv
 ~validate.rtsp.playback.change_state_intensive.opus_1_ogg
 ~validate.rtsp.playback.change_state_intensive.opus_vp9-alpha_webm
@@ -628,6 +668,8 @@ validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
 ~validate.rtsp.playback.play_15s.mp3_h264_0_mp4
 ~validate.rtsp.playback.play_15s.mp3_h264_1_mp4
 ~validate.rtsp.playback.play_15s.mp3_h265_0_mp4
+~validate.rtsp.playback.play_15s.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+~validate.rtsp.playback.play_15s.mp4box-tfdt-per-segment-not-per-fragment_mp4
 ~validate.rtsp.playback.play_15s.numerated_frames_blue_ogv
 ~validate.rtsp.playback.play_15s.op1a-mpeg2-wave_hd_mxf
 ~validate.rtsp.playback.play_15s.op1a-pal-mpeg2_mxf
@@ -663,6 +705,8 @@ validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
 ~validate.rtsp.playback.seek_backward.mp3_h264_0_mp4
 ~validate.rtsp.playback.seek_backward.mp3_h264_1_mp4
 ~validate.rtsp.playback.seek_backward.mp3_h265_0_mp4
+~validate.rtsp.playback.seek_backward.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+~validate.rtsp.playback.seek_backward.mp4box-tfdt-per-segment-not-per-fragment_mp4
 ~validate.rtsp.playback.seek_backward.numerated_frames_blue_ogv
 ~validate.rtsp.playback.seek_backward.opus_1_ogg
 ~validate.rtsp.playback.seek_backward.opus_vp9-alpha_webm
@@ -691,6 +735,8 @@ validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
 ~validate.rtsp.playback.seek_forward.mp3_h264_0_mp4
 ~validate.rtsp.playback.seek_forward.mp3_h264_1_mp4
 ~validate.rtsp.playback.seek_forward.mp3_h265_0_mp4
+~validate.rtsp.playback.seek_forward.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+~validate.rtsp.playback.seek_forward.mp4box-tfdt-per-segment-not-per-fragment_mp4
 ~validate.rtsp.playback.seek_forward.numerated_frames_blue_ogv
 ~validate.rtsp.playback.seek_forward.opus_1_ogg
 ~validate.rtsp.playback.seek_forward.opus_vp9-alpha_webm
@@ -720,6 +766,8 @@ validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
 ~validate.rtsp2.playback.change_state_intensive.mp3_h264_0_mp4
 ~validate.rtsp2.playback.change_state_intensive.mp3_h264_1_mp4
 ~validate.rtsp2.playback.change_state_intensive.mp3_h265_0_mp4
+~validate.rtsp2.playback.change_state_intensive.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+~validate.rtsp2.playback.change_state_intensive.mp4box-tfdt-per-segment-not-per-fragment_mp4
 ~validate.rtsp2.playback.change_state_intensive.numerated_frames_blue_ogv
 ~validate.rtsp2.playback.change_state_intensive.op1a-mpeg2-wave_hd_mxf
 ~validate.rtsp2.playback.change_state_intensive.op1a-pal-mpeg2_mxf
@@ -773,6 +821,8 @@ validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
 ~validate.rtsp2.playback.play_15s.mp3_h264_0_mp4
 ~validate.rtsp2.playback.play_15s.mp3_h264_1_mp4
 ~validate.rtsp2.playback.play_15s.mp3_h265_0_mp4
+~validate.rtsp2.playback.play_15s.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+~validate.rtsp2.playback.play_15s.mp4box-tfdt-per-segment-not-per-fragment_mp4
 ~validate.rtsp2.playback.play_15s.numerated_frames_blue_ogv
 ~validate.rtsp2.playback.play_15s.op1a-mpeg2-wave_hd_mxf
 ~validate.rtsp2.playback.play_15s.op1a-pal-mpeg2_mxf
@@ -819,6 +869,8 @@ validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
 ~validate.rtsp2.playback.seek_backward.mp3_h264_0_mp4
 ~validate.rtsp2.playback.seek_backward.mp3_h264_1_mp4
 ~validate.rtsp2.playback.seek_backward.mp3_h265_0_mp4
+~validate.rtsp2.playback.seek_backward.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+~validate.rtsp2.playback.seek_backward.mp4box-tfdt-per-segment-not-per-fragment_mp4
 ~validate.rtsp2.playback.seek_backward.numerated_frames_blue_ogv
 ~validate.rtsp2.playback.seek_backward.op1a-mpeg2-wave_hd_mxf
 ~validate.rtsp2.playback.seek_backward.op1a-pal-mpeg2_mxf
@@ -854,6 +906,8 @@ validate.pushfile.media_check.qtdemux-test-frag-basic_zero_dur_no_mehd_mp4
 ~validate.rtsp2.playback.seek_forward.mp3_h264_0_mp4
 ~validate.rtsp2.playback.seek_forward.mp3_h264_1_mp4
 ~validate.rtsp2.playback.seek_forward.mp3_h265_0_mp4
+~validate.rtsp2.playback.seek_forward.mp4box-tfdt-per-segment-not-per-fragment_dashinit_mp4
+~validate.rtsp2.playback.seek_forward.mp4box-tfdt-per-segment-not-per-fragment_mp4
 ~validate.rtsp2.playback.seek_forward.numerated_frames_blue_ogv
 ~validate.rtsp2.playback.seek_forward.op1a-mpeg2-wave_hd_mxf
 ~validate.rtsp2.playback.seek_forward.op1a-pal-mpeg2_mxf
