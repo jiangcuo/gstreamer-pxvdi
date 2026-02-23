@@ -91,7 +91,7 @@ static GstFlowReturn gst_amc_video_enc_finish (GstVideoEncoder * encoder);
 static GstFlowReturn gst_amc_video_enc_drain (GstAmcVideoEnc * self);
 
 #define BIT_RATE_DEFAULT (2 * 1024 * 1024)
-#define I_FRAME_INTERVAL_DEFAULT 0
+#define I_FRAME_INTERVAL_DEFAULT -1
 enum
 {
   PROP_0,
@@ -178,6 +178,10 @@ create_amc_format (GstAmcVideoEnc * encoder, GstVideoCodecState * input_state,
   profile_string = gst_structure_get_string (s, "profile");
   level_string = gst_structure_get_string (s, "level");
 
+  GST_DEBUG_OBJECT (encoder,
+      "Creating GstAmcFormat for profile: %s and level: %s",
+      profile_string, level_string);
+
   if (strcmp (name, "video/mpeg") == 0) {
     gint mpegversion;
 
@@ -259,7 +263,7 @@ create_amc_format (GstAmcVideoEnc * encoder, GstVideoCodecState * input_state,
   gst_amc_format_set_int (format, "color-format", color_format, &err);
   if (err)
     GST_ELEMENT_WARNING_FROM_ERROR (encoder, err);
-  stride = GST_ROUND_UP_4 (info->width);        /* safe (?) */
+  stride = info->width;
   gst_amc_format_set_int (format, "stride", stride, &err);
   if (err)
     GST_ELEMENT_WARNING_FROM_ERROR (encoder, err);
@@ -272,16 +276,20 @@ create_amc_format (GstAmcVideoEnc * encoder, GstVideoCodecState * input_state,
     if (amc_profile.id == -1)
       goto unsupported_profile;
 
-    /* FIXME: Set to any value in AVCProfile* leads to
-     * codec configuration fail */
-    /* gst_amc_format_set_int (format, amc_profile.key, 0x40); */
+    GST_DEBUG_OBJECT (encoder, "Setting profile-id to %d", amc_profile.id);
+    gst_amc_format_set_int (format, amc_profile.key, amc_profile.id, &err);
+    if (err)
+      GST_ELEMENT_WARNING_FROM_ERROR (encoder, err);
   }
 
   if (level_string) {
     if (amc_level.id == -1)
       goto unsupported_level;
 
-    /* gst_amc_format_set_int (format, amc_level.key, amc_level.id); */
+    GST_DEBUG_OBJECT (encoder, "Setting level-id to %d", amc_level.id);
+    gst_amc_format_set_int (format, amc_level.key, amc_level.id, &err);
+    if (err)
+      GST_ELEMENT_WARNING_FROM_ERROR (encoder, err);
   }
 
   /* On Android N_MR1 and higher, i-frame-interval can be a float value */
@@ -421,7 +429,7 @@ caps_from_amc_format (GstAmcFormat * amc_format)
     }
 
     if (gst_amc_format_get_int (amc_format, "level", &amc_level, NULL)) {
-      level_string = gst_amc_avc_level_to_string (amc_profile);
+      level_string = gst_amc_avc_level_to_string (amc_level);
       if (!level_string)
         goto unsupported_level;
 
@@ -465,7 +473,8 @@ caps_from_amc_format (GstAmcFormat * amc_format)
 
   gst_caps_set_simple (caps, "width", G_TYPE_INT, width,
       "height", G_TYPE_INT, height,
-      "framerate", GST_TYPE_FRACTION, fraction_n, fraction_d, NULL);
+      "framerate", GST_TYPE_FRACTION, fraction_n, fraction_d,
+      "alignment", G_TYPE_STRING, "au", NULL);
 
   g_free (mime);
   return caps;
@@ -560,6 +569,11 @@ gst_amc_video_enc_set_property (GObject * object, guint prop_id,
       break;
     case PROP_I_FRAME_INTERVAL:
       encoder->i_frame_int = g_value_get_uint (value);
+      /* We treat any number above MAXINT as never wanting an I-frame, unless
+         explicitly asked for one */
+      if (encoder->i_frame_int > G_MAXINT) {
+        encoder->i_frame_int = -1.0f;
+      }
       if (codec_active)
         goto wrong_state;
       break;
@@ -647,17 +661,27 @@ gst_amc_video_enc_class_init (GstAmcVideoEncClass * klass)
           G_MAXINT, BIT_RATE_DEFAULT,
           dynamic_flag | G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
+  /*
+     From developer.android.com:
+     A key describing the frequency of key frames expressed in seconds
+     between key frames.
+     This key is used by video encoders. A negative value means no key frames
+     are requested after the first frame.
+     A zero value means a stream containing all key frames is requested.
+   */
   g_object_class_install_property (gobject_class, PROP_I_FRAME_INTERVAL,
       g_param_spec_uint ("i-frame-interval", "I-frame interval",
-          "The frequency of I frames expressed in seconds between I frames (0 for automatic)",
-          0, G_MAXINT, I_FRAME_INTERVAL_DEFAULT,
+          "The frequency of I frames expressed in seconds between I frames "
+          "(-1 for never after first, 0 for every frame)",
+          0, G_MAXUINT, I_FRAME_INTERVAL_DEFAULT,
           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 
   g_object_class_install_property (gobject_class, PROP_I_FRAME_INTERVAL_FLOAT,
       g_param_spec_float ("i-frame-interval-float", "I-frame interval",
-          "The frequency of I frames expressed in seconds between I frames (0 for automatic). "
+          "The frequency of I frames expressed in seconds between I frames "
+          "(-1 for never after first, 0 for every frame) "
           "Fractional intervals work on Android >= 25",
-          0, G_MAXFLOAT, I_FRAME_INTERVAL_DEFAULT,
+          -1.0f, G_MAXFLOAT, I_FRAME_INTERVAL_DEFAULT,
           G_PARAM_READWRITE | G_PARAM_STATIC_STRINGS));
 }
 
@@ -759,10 +783,12 @@ gst_amc_video_enc_change_state (GstElement * element, GstStateChange transition)
     case GST_STATE_CHANGE_PAUSED_TO_PLAYING:
       break;
     case GST_STATE_CHANGE_PAUSED_TO_READY:
-      self->flushing = TRUE;
-      gst_amc_codec_flush (self->codec, &err);
-      if (err)
-        GST_ELEMENT_WARNING_FROM_ERROR (self, err);
+      if (!self->flushing) {
+        self->flushing = TRUE;
+        gst_amc_codec_flush (self->codec, &err);
+        if (err)
+          GST_ELEMENT_WARNING_FROM_ERROR (self, err);
+      }
       g_mutex_lock (&self->drain_lock);
       self->draining = FALSE;
       g_cond_broadcast (&self->drain_cond);
@@ -805,8 +831,8 @@ _find_nearest_frame (GstAmcVideoEnc * self, GstClockTime reference_timestamp)
   GList *l, *best_l = NULL;
   GList *finish_frames = NULL;
   GstVideoCodecFrame *best = NULL;
-  guint64 best_timestamp = 0;
-  guint64 best_diff = G_MAXUINT64;
+  GstClockTime best_timestamp = 0;
+  GstClockTimeDiff best_diff = G_MAXINT64;
   BufferIdentification *best_id = NULL;
   GList *frames;
 
@@ -815,21 +841,24 @@ _find_nearest_frame (GstAmcVideoEnc * self, GstClockTime reference_timestamp)
   for (l = frames; l; l = l->next) {
     GstVideoCodecFrame *tmp = l->data;
     BufferIdentification *id = gst_video_codec_frame_get_user_data (tmp);
-    guint64 timestamp, diff;
+    GstClockTime timestamp;
+    GstClockTimeDiff diff;
 
     /* This happens for frames that were just added but
      * which were not passed to the component yet. Ignore
      * them here!
      */
-    if (!id)
+    if (!id) {
+      GST_WARNING_OBJECT (self, "Found frame without BufferIdentification");
       continue;
+    }
 
     timestamp = id->timestamp;
 
-    if (timestamp > reference_timestamp)
-      diff = timestamp - reference_timestamp;
-    else
-      diff = reference_timestamp - timestamp;
+    diff = ABS (GST_CLOCK_DIFF (timestamp, reference_timestamp));
+    GST_LOG_OBJECT (self,
+        "Found frame with ID: %" GST_TIME_FORMAT " and diff: %" GST_TIME_FORMAT,
+        GST_TIME_ARGS (id->timestamp), GST_TIME_ARGS (diff));
 
     if (best == NULL || diff < best_diff) {
       best = tmp;
@@ -871,6 +900,8 @@ _find_nearest_frame (GstAmcVideoEnc * self, GstClockTime reference_timestamp)
   if (finish_frames) {
     g_warning ("%s: Too old frames, bug in encoder -- please file a bug",
         GST_ELEMENT_NAME (self));
+    GST_ERROR_OBJECT (self,
+        "Too old frames, bug in encoder -- please file a bug");
     for (l = finish_frames; l; l = l->next) {
       gst_video_encoder_finish_frame (GST_VIDEO_ENCODER (self), l->data);
     }
@@ -951,8 +982,11 @@ gst_amc_video_enc_fill_buffer (GstAmcVideoEnc * self, GstBuffer * inbuf,
    * then we can use state->info safely */
   GstVideoInfo *info = &input_state->info;
 
-  if (buffer_info->size < self->color_format_info.frame_size)
+  if (buffer_info->size < self->color_format_info.frame_size) {
+    GST_WARNING_OBJECT (self, "Buffer size too small for frame (%u < %u)",
+        buffer_info->size, self->color_format_info.frame_size);
     return FALSE;
+  }
 
   return gst_amc_color_format_copy (&self->color_format_info, outbuf,
       buffer_info, info, inbuf, COLOR_FORMAT_COPY_IN);
@@ -983,9 +1017,20 @@ gst_amc_video_enc_handle_output_frame (GstAmcVideoEnc * self,
     GST_BUFFER_PTS (out_buf) =
         gst_util_uint64_scale (buffer_info->presentation_time_us, GST_USECOND,
         1);
+    GST_BUFFER_DTS (out_buf) = GST_BUFFER_PTS (out_buf);
+
+    if (!(buffer_info->flags & BUFFER_FLAG_PARTIAL_FRAME)) {
+      GST_DEBUG_OBJECT (self, "Frame is complete");
+      GST_BUFFER_FLAG_SET (out_buf, GST_BUFFER_FLAG_MARKER);
+    }
 
     if (frame) {
       frame->output_buffer = out_buf;
+      if (buffer_info->flags & BUFFER_FLAG_KEY_FRAME) {
+        GST_DEBUG_OBJECT (self, "Frame is sync frame!");
+        GST_VIDEO_CODEC_FRAME_SET_SYNC_POINT (frame);
+      }
+
       flow_ret = gst_video_encoder_finish_frame (encoder, frame);
     } else {
       /* This sometimes happens at EOS or if the input is not properly framed,
@@ -1021,13 +1066,12 @@ gst_amc_video_enc_loop (GstAmcVideoEnc * self)
   GST_VIDEO_ENCODER_STREAM_LOCK (self);
 
 retry:
-  GST_DEBUG_OBJECT (self, "Waiting for available output buffer");
+  GST_LOG_OBJECT (self, "Waiting for available output buffer");
   GST_VIDEO_ENCODER_STREAM_UNLOCK (self);
-  /* Wait at most 100ms here, some codecs don't fail dequeueing if
+  /* Wait at most 1s here, some codecs don't fail dequeueing if
    * the codec is flushing, causing deadlocks during shutdown */
-  idx =
-      gst_amc_codec_dequeue_output_buffer (self->codec, &buffer_info, 100000,
-      &err);
+  idx = gst_amc_codec_dequeue_output_buffer (self->codec, &buffer_info,
+      G_USEC_PER_SEC, &err);
   GST_VIDEO_ENCODER_STREAM_LOCK (self);
   /*} */
 
@@ -1044,7 +1088,7 @@ retry:
       GstAmcFormat *format;
       gchar *format_string;
 
-      GST_DEBUG_OBJECT (self, "Output format has changed");
+      GST_INFO_OBJECT (self, "Output format has changed");
 
       format = (idx == INFO_OUTPUT_FORMAT_CHANGED) ?
           gst_amc_codec_get_output_format (self->codec,
@@ -1068,7 +1112,7 @@ retry:
         gst_amc_format_free (format);
         goto format_error;
       }
-      GST_DEBUG_OBJECT (self, "Got new output format: %s", format_string);
+      GST_INFO_OBJECT (self, "Got new output format: %s", format_string);
       g_free (format_string);
 
       if (!gst_amc_video_enc_set_src_caps (self, format)) {
@@ -1090,7 +1134,7 @@ retry:
         g_assert_not_reached ();
         break;
       case INFO_TRY_AGAIN_LATER:
-        GST_DEBUG_OBJECT (self, "Dequeueing output buffer timed out");
+        GST_LOG_OBJECT (self, "Dequeueing output buffer timed out");
         goto retry;
         break;
       case G_MININT:
@@ -1106,7 +1150,7 @@ retry:
   }
 
 process_buffer:
-  GST_DEBUG_OBJECT (self,
+  GST_LOG_OBJECT (self,
       "Got output buffer at index %d: size %d time %" G_GINT64_FORMAT
       " flags 0x%08x", idx, buffer_info.size, buffer_info.presentation_time_us,
       buffer_info.flags);
@@ -1204,7 +1248,7 @@ process_buffer:
     g_mutex_unlock (&self->drain_lock);
     GST_VIDEO_ENCODER_STREAM_LOCK (self);
   } else {
-    GST_DEBUG_OBJECT (self, "Finished frame: %s", gst_flow_get_name (flow_ret));
+    GST_LOG_OBJECT (self, "Finished frame: %s", gst_flow_get_name (flow_ret));
   }
 
   self->downstream_flow_ret = flow_ret;
@@ -1282,6 +1326,7 @@ flow_error:
           gst_event_new_eos ());
       gst_pad_pause_task (GST_VIDEO_ENCODER_SRC_PAD (self));
     }
+    self->downstream_flow_ret = flow_ret;
     GST_VIDEO_ENCODER_STREAM_UNLOCK (self);
     g_mutex_lock (&self->drain_lock);
     self->draining = FALSE;
@@ -1546,7 +1591,7 @@ gst_amc_video_enc_handle_frame (GstVideoEncoder * encoder,
 
   self = GST_AMC_VIDEO_ENC (encoder);
 
-  GST_DEBUG_OBJECT (self, "Handling frame");
+  GST_LOG_OBJECT (self, "Handling frame");
 
   if (!self->started) {
     GST_ERROR_OBJECT (self, "Codec not started yet");
@@ -1565,7 +1610,7 @@ gst_amc_video_enc_handle_frame (GstVideoEncoder * encoder,
 
   if (GST_VIDEO_CODEC_FRAME_IS_FORCE_KEYFRAME (frame)) {
     if (gst_amc_codec_request_key_frame (self->codec, &err)) {
-      GST_DEBUG_OBJECT (self, "Passed keyframe request to MediaCodec");
+      GST_INFO_OBJECT (self, "Passed keyframe request to MediaCodec");
     }
     if (err) {
       GST_ELEMENT_WARNING_FROM_ERROR (self, err);
@@ -1606,12 +1651,15 @@ again:
   }
 
   if (self->flushing) {
+    GST_INFO_OBJECT (self, "We are flushing");
     memset (&buffer_info, 0, sizeof (buffer_info));
     gst_amc_codec_queue_input_buffer (self->codec, idx, &buffer_info, NULL);
     goto flushing;
   }
 
   if (self->downstream_flow_ret != GST_FLOW_OK) {
+    GST_INFO_OBJECT (self, "Downstream returned %s",
+        gst_flow_get_name (self->downstream_flow_ret));
     memset (&buffer_info, 0, sizeof (buffer_info));
     gst_amc_codec_queue_input_buffer (self->codec, idx, &buffer_info, &err);
     if (err && !self->flushing)
@@ -1625,6 +1673,8 @@ again:
   /* Copy the buffer content in chunks of size as requested
    * by the port */
   buf = gst_amc_codec_get_input_buffer (self->codec, idx, &err);
+  GST_LOG_OBJECT (self, "Got input buffer: %" GST_PTR_FORMAT, buf);
+
   if (err)
     goto failed_to_get_input_buffer;
   else if (!buf)
@@ -1638,6 +1688,7 @@ again:
 
   if (!gst_amc_video_enc_fill_buffer (self, frame->input_buffer, buf,
           &buffer_info)) {
+    GST_ERROR_OBJECT (self, "Could not fill buffer!");
     memset (&buffer_info, 0, sizeof (buffer_info));
     gst_amc_codec_queue_input_buffer (self->codec, idx, &buffer_info, &err);
     if (err && !self->flushing)
@@ -1660,12 +1711,16 @@ again:
     self->last_upstream_ts += duration;
 
   id = buffer_identification_new (timestamp + timestamp_offset);
-  if (GST_VIDEO_CODEC_FRAME_IS_SYNC_POINT (frame))
-    buffer_info.flags |= BUFFER_FLAG_SYNC_FRAME;
+  GST_LOG_OBJECT (self, "Created buffer id with timestamp: %"
+      GST_TIME_FORMAT, GST_TIME_ARGS (id->timestamp));
+  if (GST_VIDEO_CODEC_FRAME_IS_SYNC_POINT (frame)) {
+    GST_DEBUG_OBJECT (self, "Frame is sync point");
+    buffer_info.flags |= BUFFER_FLAG_KEY_FRAME;
+  }
   gst_video_codec_frame_set_user_data (frame, id,
       (GDestroyNotify) buffer_identification_free);
 
-  GST_DEBUG_OBJECT (self,
+  GST_LOG_OBJECT (self,
       "Queueing buffer %d: size %d time %" G_GINT64_FORMAT " flags 0x%08x",
       idx, buffer_info.size, buffer_info.presentation_time_us,
       buffer_info.flags);
