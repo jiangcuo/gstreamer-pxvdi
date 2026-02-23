@@ -158,6 +158,8 @@ caps_to_mime (GstCaps * caps)
     return "audio/vorbis";
   } else if (strcmp (name, "audio/x-opus") == 0) {
     return "audio/opus";
+  } else if (strcmp (name, "audio/x-flac") == 0) {
+    return "audio/flac";
   }
 
   return NULL;
